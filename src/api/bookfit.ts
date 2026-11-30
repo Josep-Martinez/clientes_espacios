@@ -1,4 +1,5 @@
-export type BookFitRole = "client" | "professional" | "space_manager";
+export type BookFitRole =
+  "client" | "professional" | "space_manager" | "credential_reviewer";
 export type BookingMode = "room" | "gym" | "home" | "online";
 
 export interface BookFitActor {
@@ -35,6 +36,18 @@ export interface Professional {
   rating: number;
   reviewCount: number;
   categories: string[];
+  yearsExperience: number | null;
+  languages: string[];
+  trainingApproach: string;
+  credentials: PublicCredential[];
+}
+
+export interface PublicCredential {
+  kind: "enabling" | "complementary";
+  title: string;
+  professionName: string | null;
+  status: "declared" | "verified" | "example";
+  declarationDate: string | null;
 }
 
 export interface Service {
@@ -157,8 +170,86 @@ export interface ProfessionalPreferences {
   maxTravelMinutes: number;
   bufferMinutes: number;
   trainingApproach: string;
-  qualifications: string;
+  yearsExperience: number | null;
+  languages: string[];
   modalities: BookingMode[];
+}
+
+export interface ProfessionalCredentialOption {
+  territoryCode: string;
+  professionCode: string;
+  professionName: string;
+  scopeCode: string;
+  qualificationCode: string;
+  qualificationName: string;
+  legalReference: string;
+  legalSourceUrl: string;
+  acceptanceDeadline: string | null;
+}
+
+export interface ProfessionalCredential {
+  id: string;
+  kind: "enabling" | "complementary";
+  territoryCode: string;
+  scopeCode: string | null;
+  qualificationCode: string | null;
+  professionCode: string | null;
+  professionName: string | null;
+  title: string;
+  issuer: string;
+  issuedOn: string | null;
+  validUntil: string | null;
+  status: "pending" | "verified" | "rejected" | "expired";
+  isPublic: boolean;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  documentUploaded: boolean;
+  documentId: string | null;
+  documentName: string | null;
+}
+
+export interface ProfessionalCompliance {
+  id: string | null;
+  territoryCode: string;
+  professionCode: string;
+  professionName: string;
+  requiresResponsibleDeclaration: boolean;
+  declarationStatus: "missing" | "pending" | "verified" | "rejected";
+  declarationDate: string | null;
+  censusReference: string | null;
+  declarationReviewNote: string | null;
+  declarationDocumentUploaded: boolean;
+  declarationDocumentId: string | null;
+  requiresProfessionalInsurance: boolean;
+  insuranceStatus: "missing" | "pending" | "verified" | "rejected" | "expired";
+  insuranceCoverageKind: string | null;
+  insuranceValidUntil: string | null;
+  insuranceReviewNote: string | null;
+  insuranceDocumentUploaded: boolean;
+  insuranceDocumentId: string | null;
+  worksWithMinors: boolean;
+  minorCertificateStatus:
+    "not_applicable" | "pending" | "verified" | "rejected" | "expired";
+  minorCertificateCheckedAt: string | null;
+  minorReviewNote: string | null;
+}
+
+export interface ProfessionalCredentialDashboard {
+  options: ProfessionalCredentialOption[];
+  items: ProfessionalCredential[];
+  compliance: ProfessionalCompliance[];
+}
+
+export interface ReviewDashboard {
+  credentials: Array<
+    ProfessionalCredential & {
+      professionalId: string;
+      professionalName: string;
+      documentId: string | null;
+      documentName: string | null;
+    }
+  >;
+  compliance: Array<Record<string, unknown>>;
 }
 
 export interface SpaceMetrics {
@@ -239,6 +330,38 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return envelope.data;
 }
 
+async function uploadFile(path: string, file: File): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method: "POST",
+      body: file,
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "X-CSRF-Token": await ensureCsrfToken(),
+        "X-File-Name": encodeURIComponent(file.name),
+      },
+      credentials: "same-origin",
+    });
+  } catch {
+    throw new Error("No se pudo enviar el documento.");
+  }
+  let envelope: ApiEnvelope<unknown>;
+  try {
+    envelope = (await response.json()) as ApiEnvelope<unknown>;
+  } catch {
+    throw new Error("El servidor devolvió una respuesta no válida.");
+  }
+  if (!response.ok || !envelope.success) {
+    const message =
+      typeof envelope.error === "string"
+        ? envelope.error
+        : envelope.error?.message;
+    throw new Error(message || `La solicitud falló (${response.status}).`);
+  }
+  return envelope.data;
+}
+
 export const bookfitApi = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown, idempotencyKey?: string) =>
@@ -251,6 +374,7 @@ export const bookfitApi = {
     }),
   patch: <T>(path: string, body: unknown) =>
     request<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
+  uploadFile,
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
   idempotencyKey: () => crypto.randomUUID(),
 };

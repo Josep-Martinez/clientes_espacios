@@ -481,14 +481,23 @@ export async function createCheckout(input: {
     );
     await expireStaleHolds(client);
 
-    const serviceResult = await client.query<ServiceRow>(
-      `SELECT id,professional_id,name,service_format,duration_minutes,price_cents,modalities,required_equipment
-         FROM bookfit.services WHERE id=$1`,
+    const serviceResult = await client.query<
+      ServiceRow & { is_eligible: boolean }
+    >(
+      `SELECT s.id,s.professional_id,s.name,s.service_format,s.duration_minutes,s.price_cents,s.modalities,s.required_equipment,
+              bookfit.is_service_eligible(s.id) AS is_eligible
+         FROM bookfit.services s WHERE s.id=$1`,
       [input.body.serviceId],
     );
     const service = serviceResult.rows[0];
     if (!service)
       throw new ApiError(404, "Servicio no encontrado.", "service_not_found");
+    if (!service.is_eligible)
+      throw new ApiError(
+        409,
+        "El servicio no está disponible hasta que se revisen sus requisitos profesionales.",
+        "service_not_eligible",
+      );
     if (!service.modalities.includes(input.body.mode))
       throw new ApiError(
         422,

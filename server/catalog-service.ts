@@ -47,10 +47,13 @@ type ProfessionalRecord = Omit<
     | "rating"
     | "review_count"
     | "categories"
+    | "years_experience"
+    | "languages"
   >,
   "rating"
 > & {
   display_name: string;
+  training_approach: string;
   rating: string | number;
 };
 
@@ -105,36 +108,77 @@ export async function getCatalog(
 ): Promise<Record<string, unknown>> {
   const term = search.trim().slice(0, 100);
   const pattern = term ? `%${term}%` : null;
-  const [locations, professionals, services, spaces] = await Promise.all([
-    pool.query<LocationRecord>(
-      "SELECT id,slug,name,is_online FROM bookfit.locations ORDER BY name",
-    ),
-    pool.query<ProfessionalRecord>(
-      `SELECT p.id,p.actor_id,a.display_name,p.slug,p.headline,p.bio,p.public_zone,p.public_location_id,p.rating,p.review_count,p.categories
+  const [locations, professionals, services, spaces, credentials] =
+    await Promise.all([
+      pool.query<LocationRecord>(
+        "SELECT id,slug,name,is_online FROM bookfit.locations ORDER BY name",
+      ),
+      pool.query<ProfessionalRecord>(
+        `SELECT p.id,p.actor_id,a.display_name,p.slug,p.headline,p.bio,p.public_zone,p.public_location_id,p.rating,p.review_count,p.categories,
+              p.years_experience,p.languages,COALESCE(pp.training_approach,'') AS training_approach
          FROM bookfit.professionals p JOIN bookfit.actors a ON a.id=p.actor_id
-        WHERE $1::text IS NULL OR concat_ws(' ',a.display_name,p.headline,p.bio,p.public_zone,array_to_string(p.categories,' ')) ILIKE $1
+         LEFT JOIN bookfit.professional_preferences pp ON pp.professional_id=p.id
+        WHERE EXISTS (SELECT 1 FROM bookfit.services available
+                       WHERE available.professional_id=p.id AND bookfit.is_service_eligible(available.id))
+          AND ($1::text IS NULL OR concat_ws(' ',a.display_name,p.headline,p.bio,p.public_zone,array_to_string(p.categories,' ')) ILIKE $1)
         ORDER BY p.rating DESC,a.display_name LIMIT 100`,
-      [pattern],
-    ),
-    pool.query<ServiceRecord>(
-      `SELECT s.id,s.professional_id,a.display_name AS professional_name,p.headline AS professional_headline,
+        [pattern],
+      ),
+      pool.query<ServiceRecord>(
+        `SELECT s.id,s.professional_id,a.display_name AS professional_name,p.headline AS professional_headline,
               p.public_zone AS professional_zone,p.rating AS professional_rating,
               s.name,s.category,s.description,s.service_format,s.duration_minutes,s.price_cents,
               s.modalities,s.required_equipment,s.group_capacity,s.class_activity
          FROM bookfit.services s JOIN bookfit.professionals p ON p.id=s.professional_id
          JOIN bookfit.actors a ON a.id=p.actor_id
-        WHERE $1::text IS NULL OR concat_ws(' ',s.name,s.category,s.description,a.display_name) ILIKE $1
+        WHERE bookfit.is_service_eligible(s.id)
+          AND ($1::text IS NULL OR concat_ws(' ',s.name,s.category,s.description,a.display_name) ILIKE $1)
         ORDER BY s.name LIMIT 100`,
-      [pattern],
-    ),
-    pool.query<SpaceRecord>(
-      `SELECT s.id,s.name,s.slug,s.kind,s.location_id,s.capacity,s.equipment,s.amenities,s.description,s.price_per_occurrence_cents
+        [pattern],
+      ),
+      pool.query<SpaceRecord>(
+        `SELECT s.id,s.name,s.slug,s.kind,s.location_id,s.capacity,s.equipment,s.amenities,s.description,s.price_per_occurrence_cents
          FROM bookfit.spaces s JOIN bookfit.locations l ON l.id=s.location_id
         WHERE $1::text IS NULL OR concat_ws(' ',s.name,s.kind,s.description,l.name,array_to_string(s.equipment,' ')) ILIKE $1
         ORDER BY s.kind,s.name LIMIT 100`,
-      [pattern],
-    ),
-  ]);
+        [pattern],
+      ),
+      pool.query<{
+        professional_id: string;
+        kind: "enabling" | "complementary";
+        title: string;
+        profession_name: string | null;
+        status: "declared" | "verified" | "example";
+        declaration_date: string | null;
+      }>(
+        `SELECT c.professional_id,c.credential_kind AS kind,
+              COALESCE(r.qualification_name,c.title) AS title,r.profession_name,
+              CASE WHEN c.review_note LIKE 'Revisión de ejemplo%' THEN 'example'
+                   WHEN c.status='verified' THEN 'verified'
+                   ELSE 'declared' END AS status,
+              lc.declaration_date::text
+         FROM bookfit.professional_credentials c
+         JOIN bookfit.professionals p ON p.id=c.professional_id
+         JOIN bookfit.actors a ON a.id=p.actor_id
+         LEFT JOIN bookfit.professional_qualification_rules r
+           ON r.territory_code=c.territory_code
+          AND r.qualification_scope_code=c.qualification_scope_code
+          AND r.qualification_code=c.qualification_code
+         LEFT JOIN bookfit.professional_legal_compliance lc
+           ON lc.professional_id=c.professional_id
+          AND lc.territory_code=c.territory_code
+          AND lc.profession_code=r.profession_code
+        WHERE c.is_public
+          AND (c.status='pending' OR (c.status='verified' AND (c.valid_until IS NULL OR c.valid_until>=current_date)))
+          AND EXISTS (SELECT 1 FROM bookfit.services available
+                       WHERE available.professional_id=c.professional_id
+                         AND bookfit.is_service_eligible(available.id)
+                         AND (c.credential_kind='complementary'
+                              OR (available.qualification_scope_code=c.qualification_scope_code
+                                  AND available.territory_code=c.territory_code)))
+        ORDER BY c.created_at DESC`,
+      ),
+    ]);
   const professionalData = professionals.rows.map((row) => ({
     id: row.id,
     slug: row.slug,
@@ -152,6 +196,18 @@ export async function getCatalog(
     rating: Number(row.rating),
     reviewCount: row.review_count,
     categories: row.categories,
+    yearsExperience: row.years_experience,
+    languages: row.languages,
+    trainingApproach: row.training_approach,
+    credentials: credentials.rows
+      .filter((credential) => credential.professional_id === row.id)
+      .map((credential) => ({
+        kind: credential.kind,
+        title: credential.title,
+        professionName: credential.profession_name,
+        status: credential.status,
+        declarationDate: credential.declaration_date,
+      })),
   }));
   return {
     locations: locations.rows.map((row) => ({
@@ -249,6 +305,7 @@ export async function getClasses(
        LEFT JOIN bookfit.seat_allocations sa ON sa.class_session_id=c.id
        LEFT JOIN bookfit.orders o ON o.id=sa.order_id LEFT JOIN bookfit.checkout_holds h ON h.order_id=o.id
       WHERE c.service_date BETWEEN $1::date AND $2::date
+        AND bookfit.is_service_eligible(s.id)
       GROUP BY c.id,s.name,s.category,a.display_name,sp.name,l.name,s.price_cents,sp.price_per_occurrence_cents
       ORDER BY c.service_date,c.starts_at LIMIT 100`,
     [from, to],
@@ -307,7 +364,8 @@ export async function getAvailability(
     throw new ApiError(422, "Número de plazas no válido.", "invalid_seats");
   const serviceResult = await pool.query<AvailabilityServiceRecord>(
     `SELECT s.*,a.display_name AS professional_name FROM bookfit.services s
-       JOIN bookfit.professionals p ON p.id=s.professional_id JOIN bookfit.actors a ON a.id=p.actor_id WHERE s.id=$1`,
+       JOIN bookfit.professionals p ON p.id=s.professional_id JOIN bookfit.actors a ON a.id=p.actor_id
+      WHERE s.id=$1 AND bookfit.is_service_eligible(s.id)`,
     [input.serviceId],
   );
   const service = serviceResult.rows[0];

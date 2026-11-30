@@ -201,10 +201,11 @@ export async function getProfessionalPreferences(
     buffer_minutes: number;
     modalities: BookingMode[];
     training_approach: string;
-    qualifications: string;
+    years_experience: number | null;
+    languages: string[];
   }>(
     `SELECT pp.base_location_id,pp.max_radius_km,pp.max_travel_minutes,pp.buffer_minutes,pp.modalities,
-            pp.training_approach,pp.qualifications
+            pp.training_approach,p.years_experience,p.languages
        FROM bookfit.professional_preferences pp JOIN bookfit.professionals p ON p.id=pp.professional_id
       WHERE p.actor_id=$1`,
     [actor.actorId],
@@ -223,7 +224,8 @@ export async function getProfessionalPreferences(
     bufferMinutes: row.buffer_minutes,
     modalities: row.modalities,
     trainingApproach: row.training_approach,
-    qualifications: row.qualifications,
+    yearsExperience: row.years_experience,
+    languages: row.languages,
   };
 }
 
@@ -237,7 +239,8 @@ export async function updateProfessionalPreferences(
     bufferMinutes: number;
     modalities: BookingMode[];
     trainingApproach?: string;
-    qualifications?: string;
+    yearsExperience?: number | null;
+    languages?: string[];
   },
 ): Promise<Record<string, unknown>> {
   if (!actor.roles.includes("professional") || !actor.professionalId)
@@ -260,38 +263,67 @@ export async function updateProfessionalPreferences(
     value.modalities.length < 1 ||
     value.modalities.some(
       (item) => !["room", "gym", "home", "online"].includes(item),
-    )
+    ) ||
+    (value.yearsExperience !== undefined &&
+      value.yearsExperience !== null &&
+      (!Number.isInteger(value.yearsExperience) ||
+        value.yearsExperience < 0 ||
+        value.yearsExperience > 80)) ||
+    (value.languages !== undefined &&
+      (!Array.isArray(value.languages) ||
+        value.languages.length < 1 ||
+        value.languages.length > 8 ||
+        new Set(value.languages).size !== value.languages.length ||
+        value.languages.some(
+          (language) =>
+            !["es", "ca", "en", "fr", "it", "de", "other"].includes(language),
+        )))
   ) {
     throw new ApiError(422, "Preferencias no válidas.", "invalid_preferences");
   }
-  const updated = await pool.query(
-    `UPDATE bookfit.professional_preferences pp SET base_location_id=$2,max_radius_km=$3,max_travel_minutes=$4,
-         buffer_minutes=$5,modalities=$6::text[],
-         training_approach=COALESCE($7,pp.training_approach),qualifications=COALESCE($8,pp.qualifications)
-       FROM bookfit.professionals p WHERE pp.professional_id=p.id AND p.actor_id=$1
-       AND EXISTS(SELECT 1 FROM bookfit.locations l WHERE l.id=$2)`,
-    [
-      actor.actorId,
-      value.baseLocationId,
-      value.maxRadiusKm,
-      value.maxTravelMinutes,
-      value.bufferMinutes,
-      value.modalities,
-      value.trainingApproach?.trim() ?? null,
-      value.qualifications?.trim() ?? null,
-    ],
-  );
-  if (!updated.rowCount)
-    throw new ApiError(
-      422,
-      "Selecciona una ubicación válida.",
-      "invalid_location",
+  await inTransaction(pool, async (client) => {
+    const updated = await client.query(
+      `UPDATE bookfit.professional_preferences pp SET base_location_id=$2,max_radius_km=$3,max_travel_minutes=$4,
+           buffer_minutes=$5,modalities=$6::text[],
+           training_approach=COALESCE($7,pp.training_approach)
+         FROM bookfit.professionals p WHERE pp.professional_id=p.id AND p.actor_id=$1
+         AND EXISTS(SELECT 1 FROM bookfit.locations l WHERE l.id=$2)`,
+      [
+        actor.actorId,
+        value.baseLocationId,
+        value.maxRadiusKm,
+        value.maxTravelMinutes,
+        value.bufferMinutes,
+        value.modalities,
+        value.trainingApproach?.trim() ?? null,
+      ],
     );
-  await pool.query(
-    `INSERT INTO bookfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
-     SELECT $1,'professional.preferences_updated','professional',id,'{}' FROM bookfit.professionals WHERE actor_id=$1`,
-    [actor.actorId],
-  );
+    if (!updated.rowCount)
+      throw new ApiError(
+        422,
+        "Selecciona una ubicación válida.",
+        "invalid_location",
+      );
+    if (value.yearsExperience !== undefined || value.languages !== undefined) {
+      await client.query(
+        `UPDATE bookfit.professionals p
+            SET years_experience=CASE WHEN $2::boolean THEN $3::integer ELSE p.years_experience END,
+                languages=COALESCE($4::text[],p.languages)
+          WHERE p.actor_id=$1`,
+        [
+          actor.actorId,
+          value.yearsExperience !== undefined,
+          value.yearsExperience ?? null,
+          value.languages ?? null,
+        ],
+      );
+    }
+    await client.query(
+      `INSERT INTO bookfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
+       SELECT $1,'professional.preferences_updated','professional',id,'{}' FROM bookfit.professionals WHERE actor_id=$1`,
+      [actor.actorId],
+    );
+  });
   return getProfessionalPreferences(pool, actor);
 }
 

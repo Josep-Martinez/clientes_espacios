@@ -1,11 +1,14 @@
 -- Run after the local migration and seed reset; all fixture writes are rolled back.
 BEGIN;
 
-SELECT plan(28);
+SELECT plan(38);
 
 SELECT ok(to_regnamespace('bookfit') IS NOT NULL, 'BookFit schema exists');
 SELECT ok(to_regclass('bookfit.actors') IS NOT NULL, 'actors table exists');
 SELECT ok(to_regclass('bookfit.resource_allocations') IS NOT NULL, 'resource allocations table exists');
+SELECT ok(to_regclass('bookfit.professional_credentials') IS NOT NULL, 'structured professional credentials table exists');
+SELECT ok(to_regclass('bookfit.professional_legal_compliance') IS NOT NULL, 'private professional compliance table exists');
+SELECT ok(to_regclass('bookfit.professional_private_documents') IS NOT NULL, 'private evidence documents table exists');
 SELECT ok(
   EXISTS (
     SELECT 1
@@ -40,6 +43,13 @@ SELECT ok(
 SELECT ok((SELECT count(*) FROM bookfit.actors) >= 10, 'seed includes all demo actors');
 SELECT ok((SELECT count(*) FROM bookfit.services) >= 9, 'seed includes demo services');
 SELECT ok((SELECT count(*) FROM bookfit.class_sessions) >= 8, 'seed includes conflict-test classes');
+SELECT is(
+  (SELECT acceptance_deadline FROM bookfit.professional_qualification_rules
+    WHERE territory_code='ES-VC' AND qualification_code='monitor_transition'
+    LIMIT 1),
+  DATE '2028-01-26',
+  'monitor transition rule has the five-year legal deadline'
+);
 SELECT ok(
   EXISTS (
     SELECT 1
@@ -82,6 +92,36 @@ SELECT ok(NOT has_table_privilege('bookfit_runtime', 'bookfit.orders', 'DELETE')
 SELECT ok(
   has_table_privilege('bookfit_runtime', 'bookfit.professional_preferences', 'UPDATE'),
   'runtime can save professional preferences'
+);
+SELECT ok(has_table_privilege('bookfit_runtime', 'bookfit.professional_credentials', 'INSERT'), 'runtime can save private credentials');
+SELECT ok(NOT has_table_privilege('anon', 'bookfit.professional_private_documents', 'SELECT'), 'anonymous role cannot read private credential documents');
+SELECT ok(NOT has_table_privilege('authenticated', 'bookfit.professional_private_documents', 'SELECT'), 'authenticated role cannot read private credential documents');
+SELECT ok(
+  bookfit.is_service_eligible('40000000-0000-4000-8000-000000000001'),
+  'demo personal training is eligible with its sample review'
+);
+
+UPDATE bookfit.professional_credentials
+SET status='pending', reviewed_at=NULL, reviewed_by=NULL
+WHERE professional_id='30000000-0000-4000-8000-000000000001'
+  AND credential_kind='enabling';
+
+SELECT ok(
+  NOT bookfit.is_service_eligible('40000000-0000-4000-8000-000000000001'),
+  'a pending habilitating credential blocks the service'
+);
+
+INSERT INTO bookfit.professional_credentials (
+  professional_id, credential_kind, qualification_scope_code, territory_code,
+  qualification_code, title, issuer, status, is_public
+) VALUES (
+  '30000000-0000-4000-8000-000000000001', 'complementary', NULL, 'ES-VC',
+  NULL, 'Curso privado de entrenamiento personal', 'Centro privado', 'pending', true
+);
+
+SELECT ok(
+  NOT bookfit.is_service_eligible('40000000-0000-4000-8000-000000000001'),
+  'a verified complementary course cannot unlock a regulated service'
 );
 
 SELECT throws_ok(

@@ -1,4 +1,5 @@
-export type ActorRole = "client" | "professional" | "space_manager";
+export type ActorRole =
+  "client" | "professional" | "space_manager" | "credential_reviewer";
 export type BookingMode = "room" | "gym" | "home" | "online";
 
 export interface ActorContext {

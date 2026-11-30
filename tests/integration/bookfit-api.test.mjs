@@ -24,6 +24,7 @@ const ids = {
   professional: "10000000-0000-4000-8000-000000000003",
   dualRole: "10000000-0000-4000-8000-000000000005",
   manager: "10000000-0000-4000-8000-000000000010",
+  reviewer: "10000000-0000-4000-8000-000000000011",
   seededOccurrence: "71000000-0000-4000-8000-000000000003",
   dualRoleOccurrence: "71000000-0000-4000-8000-000000000005",
   pilatesService: "40000000-0000-4000-8000-000000000003",
@@ -185,6 +186,7 @@ test(
     const professional = await signIn(ids.professional);
     const dualRole = await signIn(ids.dualRole);
     const manager = await signIn(ids.manager);
+    const reviewer = await signIn(ids.reviewer);
     const agendaFrom = madridToday();
     const agendaTo = dateAfter(90);
 
@@ -309,7 +311,7 @@ test(
     );
 
     await t.test(
-      "el profesional consulta y actualiza sus preferencias; el cliente no puede hacerlo",
+      "el profesional actualiza sus preferencias y el cliente no puede hacerlo",
       async () => {
         const current = await appRequest(
           "GET",
@@ -319,7 +321,6 @@ test(
         assert.equal(current.statusCode, 200, current.body);
         const fields = {
           trainingApproach: "Entrenamiento de fuerza progresivo",
-          qualifications: "Técnico superior en acondicionamiento físico",
         };
         const preferences = { ...current.json().data, ...fields };
         const saved = await appRequest(
@@ -329,10 +330,7 @@ test(
           preferences,
         );
         assert.equal(saved.statusCode, 200, saved.body);
-        for (const [field, limit] of [
-          ["trainingApproach", 500],
-          ["qualifications", 300],
-        ]) {
+        for (const [field, limit] of [["trainingApproach", 500]]) {
           const invalid = await appRequest(
             "PATCH",
             "/api/professional/preferences",
@@ -360,9 +358,196 @@ test(
           fields.trainingApproach,
         );
         assert.equal(
-          reloaded.json().data.qualifications,
-          fields.qualifications,
+          Object.hasOwn(reloaded.json().data, "qualifications"),
+          false,
         );
+      },
+    );
+
+    await t.test(
+      "credenciales y cumplimiento quedan privados, requieren revisión y bloquean reservas",
+      async () => {
+        const publicCatalog = await appRequest("GET", "/api/catalog");
+        const publicProfessional = publicCatalog
+          .json()
+          .data.professionals.find(
+            (item) => item.id === "30000000-0000-4000-8000-000000000001",
+          );
+        assert.ok(publicProfessional);
+        assert.ok(Array.isArray(publicProfessional.credentials));
+        assert.ok(
+          publicProfessional.credentials.some(
+            (item) => item.status === "verified" && item.kind === "enabling",
+          ),
+        );
+        assert.doesNotMatch(
+          publicCatalog.body,
+          /documentContent|censusReference|insuranceValidUntil/i,
+        );
+
+        const privateCredentials = await appRequest(
+          "GET",
+          "/api/professional/credentials",
+          professional,
+        );
+        assert.equal(
+          privateCredentials.statusCode,
+          200,
+          privateCredentials.body,
+        );
+        assert.ok(privateCredentials.json().data.options.length > 0);
+        assert.ok(privateCredentials.json().data.compliance.length > 0);
+        assert.equal(
+          privateCredentials
+            .json()
+            .data.items.some((item) => item.status === "verified"),
+          true,
+        );
+        const clientView = await appRequest(
+          "GET",
+          "/api/professional/credentials",
+          client,
+        );
+        assert.equal(clientView.statusCode, 403);
+
+        const created = await appRequest(
+          "POST",
+          "/api/professional/credentials",
+          professional,
+          {
+            kind: "complementary",
+            title: "Primeros auxilios",
+            issuer: "Centro de formación local",
+            issuedOn: "2026-01-15",
+            validUntil: null,
+            isPublic: true,
+          },
+        );
+        assert.equal(created.statusCode, 201, created.body);
+        assert.equal(created.json().data.status, "pending");
+        assert.equal(created.json().data.kind, "complementary");
+
+        const upload = await appRequest(
+          "POST",
+          `/api/professional/credentials/${created.json().data.id}/document`,
+          professional,
+          Buffer.from("%PDF-1.4\nBookFit demo evidence\n%%EOF\n"),
+          {
+            "content-type": "application/octet-stream",
+            "x-file-name": "primeros-auxilios.pdf",
+          },
+        );
+        assert.equal(upload.statusCode, 201, upload.body);
+        assert.equal(upload.json().data.documentUploaded, true);
+        assert.doesNotMatch(upload.body, /documentContent|base64/i);
+        const catalogWithComplementary = await appRequest(
+          "GET",
+          "/api/catalog",
+        );
+        const publicCredentials = catalogWithComplementary
+          .json()
+          .data.professionals.find(
+            (item) => item.id === ids.professional,
+          ).credentials;
+        assert.ok(
+          publicCredentials.some(
+            (item) =>
+              item.kind === "complementary" &&
+              item.title === "Primeros auxilios" &&
+              item.status === "declared",
+          ),
+        );
+
+        const hiddenDocument = await appRequest(
+          "GET",
+          `/api/admin/documents/${upload.json().data.documentId}`,
+          professional,
+        );
+        assert.equal(hiddenDocument.statusCode, 403);
+        const reviewerQueue = await appRequest(
+          "GET",
+          "/api/admin/reviews",
+          reviewer,
+        );
+        assert.equal(reviewerQueue.statusCode, 200, reviewerQueue.body);
+        assert.ok(
+          reviewerQueue
+            .json()
+            .data.credentials.some(
+              (item) => item.id === created.json().data.id,
+            ),
+        );
+        const reviewerDocument = await appRequest(
+          "GET",
+          `/api/admin/documents/${upload.json().data.documentId}`,
+          reviewer,
+        );
+        assert.equal(reviewerDocument.statusCode, 200, reviewerDocument.body);
+        assert.match(
+          reviewerDocument.headers["content-type"],
+          /application\/pdf/,
+        );
+        assert.match(reviewerDocument.body, /BookFit demo evidence/);
+
+        const approved = await appRequest(
+          "PATCH",
+          `/api/admin/reviews/credentials/${created.json().data.id}`,
+          reviewer,
+          {
+            status: "verified",
+            reviewNote: "Documento revisado para el test.",
+          },
+        );
+        assert.equal(approved.statusCode, 200, approved.body);
+        assert.equal(approved.json().data.status, "verified");
+
+        await pool.query(
+          `UPDATE bookfit.professional_credentials
+              SET status='pending',reviewed_at=NULL,reviewed_by=NULL
+            WHERE professional_id='30000000-0000-4000-8000-000000000001'
+              AND credential_kind='enabling'`,
+        );
+        try {
+          const blockedCatalog = await appRequest("GET", "/api/catalog");
+          assert.equal(
+            blockedCatalog
+              .json()
+              .data.services.some((item) => item.id === ids.personalService),
+            false,
+          );
+          assert.equal(
+            blockedCatalog
+              .json()
+              .data.professionals.some(
+                (item) => item.id === "30000000-0000-4000-8000-000000000001",
+              ),
+            false,
+          );
+          const directCheckout = await appRequest(
+            "POST",
+            "/api/checkouts",
+            client,
+            {
+              serviceId: ids.personalService,
+              mode: "online",
+              seats: 1,
+              slots: [{ date: dateAfter(7), startMinute: 720 }],
+            },
+            { "idempotency-key": `unqualified-${crypto.randomUUID()}` },
+          );
+          assert.equal(directCheckout.statusCode, 409, directCheckout.body);
+          assert.equal(
+            directCheckout.json().error.code,
+            "service_not_eligible",
+          );
+        } finally {
+          await pool.query(
+            `UPDATE bookfit.professional_credentials
+                SET status='verified',reviewed_at=now(),reviewed_by='10000000-0000-4000-8000-000000000011'
+              WHERE professional_id='30000000-0000-4000-8000-000000000001'
+                AND credential_kind='enabling'`,
+          );
+        }
       },
     );
 

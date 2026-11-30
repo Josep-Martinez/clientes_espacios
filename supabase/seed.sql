@@ -19,7 +19,8 @@ INSERT INTO bookfit.actors (id, display_name, is_demo) VALUES
 ('10000000-0000-4000-8000-000000000007','Marta Soler',true),
 ('10000000-0000-4000-8000-000000000008','Vera Campos',true),
 ('10000000-0000-4000-8000-000000000009','Iris Blasco',true),
-('10000000-0000-4000-8000-000000000010','Gestión Senda',true);
+('10000000-0000-4000-8000-000000000010','Gestión Senda',true),
+('10000000-0000-4000-8000-000000000011','Equipo de revisión BookFit',true);
 
 INSERT INTO bookfit.actor_roles (actor_id, role) VALUES
 ('10000000-0000-4000-8000-000000000001','client'),
@@ -32,7 +33,8 @@ INSERT INTO bookfit.actor_roles (actor_id, role) VALUES
 ('10000000-0000-4000-8000-000000000007','professional'),
 ('10000000-0000-4000-8000-000000000008','professional'),
 ('10000000-0000-4000-8000-000000000009','professional'),
-('10000000-0000-4000-8000-000000000010','space_manager');
+('10000000-0000-4000-8000-000000000010','space_manager'),
+('10000000-0000-4000-8000-000000000011','credential_reviewer');
 
 INSERT INTO bookfit.professionals
 (id, actor_id, slug, headline, bio, public_zone, public_location_id, rating, review_count, categories) VALUES
@@ -73,6 +75,65 @@ INSERT INTO bookfit.services
 ('40000000-0000-4000-8000-000000000007','30000000-0000-4000-8000-000000000005','podologia','Valoración podológica','Podología','Consulta individual en una sala de atención privada.','individual',45,4700,ARRAY['room'],ARRAY['camilla'],NULL,NULL),
 ('40000000-0000-4000-8000-000000000008','30000000-0000-4000-8000-000000000006','masaje-deportivo','Masaje deportivo','Masaje deportivo','Sesión de recuperación en una sala preparada.','individual',60,4900,ARRAY['room','home'],ARRAY['camilla'],NULL,NULL),
 ('40000000-0000-4000-8000-000000000009','30000000-0000-4000-8000-000000000007','nutricion-online','Consulta de nutrición','Dietética y nutrición','Sesión individual en línea para revisar tus objetivos.','individual',45,4200,ARRAY['online'],ARRAY[]::text[],NULL,NULL);
+
+UPDATE bookfit.services
+SET qualification_scope_code = CASE slug
+  WHEN 'entrenamiento-uno-a-uno' THEN 'physical_preparation'
+  WHEN 'entrenamiento-gimnasio' THEN 'physical_preparation'
+  WHEN 'pilates-grupo' THEN 'basic_conditioning'
+  WHEN 'yoga-flujo' THEN 'formative_activity'
+  WHEN 'movilidad-individual' THEN 'physical_preparation'
+  WHEN 'fisioterapia' THEN 'physiotherapy'
+  WHEN 'podologia' THEN 'podiatry'
+  WHEN 'nutricion-online' THEN 'dietetic_care'
+  ELSE NULL
+END,
+qualification_required = true
+WHERE id::text LIKE '40000000-0000-4000-8000-%';
+
+INSERT INTO bookfit.professional_credentials (
+  professional_id, credential_kind, territory_code, qualification_scope_code,
+  qualification_code, title, issuer, issued_on, status, is_public,
+  review_note, reviewed_at, reviewed_by
+)
+SELECT fixture.professional_id,
+       'enabling',
+       'ES-VC',
+       fixture.scope_code,
+       fixture.qualification_code,
+       rule.qualification_name,
+       fixture.issuer,
+       DATE '2020-06-30',
+       'verified',
+       true,
+       'Revisión de ejemplo para el entorno local; no es una validación de una persona real.',
+       now(),
+       '10000000-0000-4000-8000-000000000011'
+FROM (VALUES
+  ('30000000-0000-4000-8000-000000000001'::uuid,'physical_preparation','cafyd_degree','Universitat de València'),
+  ('30000000-0000-4000-8000-000000000002'::uuid,'basic_conditioning','ts_acondicionamiento_fisico','Centro de Formación Demo'),
+  ('30000000-0000-4000-8000-000000000002'::uuid,'physical_preparation','cafyd_degree','Universitat de València'),
+  ('30000000-0000-4000-8000-000000000004'::uuid,'formative_activity','afda0311','Centro de Formación Demo'),
+  ('30000000-0000-4000-8000-000000000003'::uuid,'physiotherapy','physiotherapy_degree','Universitat Demo'),
+  ('30000000-0000-4000-8000-000000000005'::uuid,'podiatry','podiatry_degree','Universitat Demo'),
+  ('30000000-0000-4000-8000-000000000007'::uuid,'dietetic_care','dietitian_nutritionist_degree','Universitat Demo')
+) AS fixture(professional_id,scope_code,qualification_code,issuer)
+JOIN bookfit.professional_qualification_rules rule
+  ON rule.territory_code='ES-VC'
+ AND rule.qualification_scope_code=fixture.scope_code
+ AND rule.qualification_code=fixture.qualification_code;
+
+INSERT INTO bookfit.professional_legal_compliance (
+  professional_id, territory_code, profession_code, declaration_status,
+  declaration_date, census_reference, declaration_reviewed_at,
+  declaration_reviewed_by, insurance_status, insurance_coverage_kind,
+  insurance_valid_until, insurance_reviewed_at, insurance_reviewed_by
+)
+VALUES
+  ('30000000-0000-4000-8000-000000000001','ES-VC','physical_preparer','verified',current_date - 30,'DEMO-CENSO-001',now(),'10000000-0000-4000-8000-000000000011','verified','professional_association',current_date + 365,now(),'10000000-0000-4000-8000-000000000011'),
+  ('30000000-0000-4000-8000-000000000002','ES-VC','physical_preparer','verified',current_date - 30,'DEMO-CENSO-002-PREP',now(),'10000000-0000-4000-8000-000000000011','verified','individual',current_date + 365,now(),'10000000-0000-4000-8000-000000000011'),
+  ('30000000-0000-4000-8000-000000000002','ES-VC','sports_monitor','verified',current_date - 30,'DEMO-CENSO-002',now(),'10000000-0000-4000-8000-000000000011','verified','individual',current_date + 365,now(),'10000000-0000-4000-8000-000000000011'),
+  ('30000000-0000-4000-8000-000000000004','ES-VC','sports_monitor','verified',current_date - 30,'DEMO-CENSO-004',now(),'10000000-0000-4000-8000-000000000011','verified','individual',current_date + 365,now(),'10000000-0000-4000-8000-000000000011');
 
 INSERT INTO bookfit.spaces
 (id, slug, name, kind, location_id, capacity, equipment, amenities, description, price_per_occurrence_cents, access_instructions) VALUES

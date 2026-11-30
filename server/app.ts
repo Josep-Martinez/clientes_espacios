@@ -38,6 +38,17 @@ import {
 } from "./participant-service.ts";
 import { madridTodayKey } from "./availability.ts";
 import type { ServerConfig } from "./config.ts";
+import {
+  createProfessionalCredential,
+  getPendingReviews,
+  getPrivateDocument,
+  getProfessionalCredentials,
+  reviewCompliance,
+  reviewCredential,
+  updateProfessionalCompliance,
+  uploadComplianceDocument,
+  uploadCredentialDocument,
+} from "./professional-credential-service.ts";
 
 const uuidSchema = {
   type: "string",
@@ -66,6 +77,11 @@ export function createApp(pool: Pool, config: ServerConfig): FastifyInstance {
     requestTimeout: 15_000,
     routerOptions: { maxParamLength: 200 },
   });
+  app.addContentTypeParser(
+    "application/octet-stream",
+    { parseAs: "buffer", bodyLimit: 5 * 1024 * 1024 },
+    (_request, payload, done) => done(null, payload),
+  );
   const contexts = new WeakMap<FastifyRequest, ActorContext | null>();
   const rateWindows = new Map<string, { count: number; resetsAt: number }>();
   let requestCount = 0;
@@ -91,6 +107,21 @@ export function createApp(pool: Pool, config: ServerConfig): FastifyInstance {
     ) {
       bucket = "information-request";
       limit = 10;
+    } else if (
+      request.method === "POST" &&
+      path === "/api/professional/credentials"
+    ) {
+      bucket = "credential-create";
+      limit = 30;
+    } else if (
+      request.method === "POST" &&
+      (/^\/api\/professional\/credentials\/[^/]+\/document$/.test(path) ||
+        /^\/api\/professional\/compliance\/[^/]+\/documents\/(declaration|insurance)$/.test(
+          path,
+        ))
+    ) {
+      bucket = "private-document-upload";
+      limit = 12;
     }
     const now = Date.now();
     const key = `${request.ip}:${bucket}`;
@@ -621,7 +652,18 @@ export function createApp(pool: Pool, config: ServerConfig): FastifyInstance {
             maxTravelMinutes: { type: "integer", minimum: 0, maximum: 180 },
             bufferMinutes: { type: "integer", minimum: 0, maximum: 120 },
             trainingApproach: { type: "string", maxLength: 500 },
-            qualifications: { type: "string", maxLength: 300 },
+            yearsExperience: {
+              type: ["integer", "null"],
+              minimum: 0,
+              maximum: 80,
+            },
+            languages: {
+              type: "array",
+              minItems: 1,
+              maxItems: 8,
+              uniqueItems: true,
+              items: { enum: ["es", "ca", "en", "fr", "it", "de", "other"] },
+            },
             modalities: {
               type: "array",
               minItems: 1,
@@ -645,10 +687,314 @@ export function createApp(pool: Pool, config: ServerConfig): FastifyInstance {
             bufferMinutes: number;
             modalities: BookingMode[];
             trainingApproach?: string;
-            qualifications?: string;
+            yearsExperience?: number | null;
+            languages?: string[];
           },
         ),
       ),
+  );
+
+  app.get("/api/professional/credentials", async (request) =>
+    success(await getProfessionalCredentials(pool, actor(request))),
+  );
+  app.post(
+    "/api/professional/credentials",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["kind", "issuer", "isPublic"],
+          properties: {
+            kind: { enum: ["enabling", "complementary"] },
+            territoryCode: { type: "string", maxLength: 16 },
+            scopeCode: { type: "string", maxLength: 100 },
+            qualificationCode: { type: "string", maxLength: 100 },
+            title: { type: "string", minLength: 2, maxLength: 220 },
+            issuer: { type: "string", minLength: 2, maxLength: 180 },
+            issuedOn: {
+              anyOf: [
+                { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+                { type: "null" },
+              ],
+            },
+            validUntil: {
+              anyOf: [
+                { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+                { type: "null" },
+              ],
+            },
+            isPublic: { type: "boolean" },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await createProfessionalCredential(
+        pool,
+        actor(request),
+        request.body as {
+          kind: "enabling" | "complementary";
+          territoryCode?: string;
+          scopeCode?: string;
+          qualificationCode?: string;
+          title?: string;
+          issuer: string;
+          issuedOn?: string | null;
+          validUntil?: string | null;
+          isPublic: boolean;
+        },
+      );
+      return reply.code(201).send(success(result));
+    },
+  );
+  app.post(
+    "/api/professional/credentials/:id/document",
+    {
+      bodyLimit: 5 * 1024 * 1024,
+      schema: {
+        params: {
+          type: "object",
+          required: ["id"],
+          properties: { id: uuidSchema },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const result = await uploadCredentialDocument(
+        pool,
+        actor(request),
+        id,
+        request.body as Buffer,
+        String(request.headers["x-file-name"] ?? "evidencia.pdf"),
+      );
+      return reply.code(201).send(success(result));
+    },
+  );
+  app.patch(
+    "/api/professional/compliance",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: [
+            "territoryCode",
+            "professionCode",
+            "declarationDate",
+            "censusReference",
+            "insuranceCoverageKind",
+            "insuranceValidUntil",
+            "worksWithMinors",
+            "minorCertificateCheckedAt",
+          ],
+          properties: {
+            territoryCode: { type: "string", minLength: 2, maxLength: 16 },
+            professionCode: { type: "string", minLength: 2, maxLength: 80 },
+            declarationDate: {
+              anyOf: [
+                { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+                { type: "null" },
+              ],
+            },
+            censusReference: {
+              anyOf: [{ type: "string", maxLength: 120 }, { type: "null" }],
+            },
+            insuranceCoverageKind: {
+              anyOf: [
+                {
+                  enum: [
+                    "individual",
+                    "employer",
+                    "professional_association",
+                    "public_administration",
+                    "equivalent",
+                  ],
+                },
+                { type: "null" },
+              ],
+            },
+            insuranceValidUntil: {
+              anyOf: [
+                { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+                { type: "null" },
+              ],
+            },
+            worksWithMinors: { type: "boolean" },
+            minorCertificateCheckedAt: {
+              anyOf: [
+                { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+                { type: "null" },
+              ],
+            },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request) =>
+      success(
+        await updateProfessionalCompliance(
+          pool,
+          actor(request),
+          request.body as {
+            territoryCode: string;
+            professionCode: string;
+            declarationDate: string | null;
+            censusReference: string | null;
+            insuranceCoverageKind:
+              | "individual"
+              | "employer"
+              | "professional_association"
+              | "public_administration"
+              | "equivalent"
+              | null;
+            insuranceValidUntil: string | null;
+            worksWithMinors: boolean;
+            minorCertificateCheckedAt: string | null;
+          },
+        ),
+      ),
+  );
+  app.post(
+    "/api/professional/compliance/:id/documents/:kind",
+    {
+      bodyLimit: 5 * 1024 * 1024,
+      schema: {
+        params: {
+          type: "object",
+          required: ["id", "kind"],
+          properties: {
+            id: uuidSchema,
+            kind: { enum: ["declaration", "insurance"] },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id, kind } = request.params as {
+        id: string;
+        kind: "declaration" | "insurance";
+      };
+      const result = await uploadComplianceDocument(
+        pool,
+        actor(request),
+        id,
+        kind,
+        request.body as Buffer,
+        String(request.headers["x-file-name"] ?? "evidencia.pdf"),
+      );
+      return reply.code(201).send(success(result));
+    },
+  );
+  app.get("/api/admin/reviews", async (request) =>
+    success(await getPendingReviews(pool, actor(request))),
+  );
+  app.get(
+    "/api/admin/documents/:id",
+    {
+      schema: {
+        params: {
+          type: "object",
+          required: ["id"],
+          properties: { id: uuidSchema },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      const document = await getPrivateDocument(pool, actor(request), id);
+      return reply
+        .type(document.contentType)
+        .header("Cache-Control", "private, no-store")
+        .header("X-Content-Type-Options", "nosniff")
+        .header(
+          "Content-Disposition",
+          `inline; filename="${document.filename}"`,
+        )
+        .send(document.content);
+    },
+  );
+  app.patch(
+    "/api/admin/reviews/credentials/:id",
+    {
+      schema: {
+        params: {
+          type: "object",
+          required: ["id"],
+          properties: { id: uuidSchema },
+          additionalProperties: false,
+        },
+        body: {
+          type: "object",
+          required: ["status", "reviewNote"],
+          properties: {
+            status: { enum: ["verified", "rejected"] },
+            reviewNote: {
+              anyOf: [{ type: "string", maxLength: 500 }, { type: "null" }],
+            },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      return success(
+        await reviewCredential(
+          pool,
+          actor(request),
+          id,
+          request.body as {
+            status: "verified" | "rejected";
+            reviewNote: string | null;
+          },
+        ),
+      );
+    },
+  );
+  app.patch(
+    "/api/admin/reviews/compliance/:id",
+    {
+      schema: {
+        params: {
+          type: "object",
+          required: ["id"],
+          properties: { id: uuidSchema },
+          additionalProperties: false,
+        },
+        body: {
+          type: "object",
+          required: ["item", "status", "reviewNote"],
+          properties: {
+            item: { enum: ["declaration", "insurance", "minor_certificate"] },
+            status: { enum: ["verified", "rejected"] },
+            reviewNote: {
+              anyOf: [{ type: "string", maxLength: 500 }, { type: "null" }],
+            },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      return success(
+        await reviewCompliance(
+          pool,
+          actor(request),
+          id,
+          request.body as {
+            item: "declaration" | "insurance" | "minor_certificate";
+            status: "verified" | "rejected";
+            reviewNote: string | null;
+          },
+        ),
+      );
+    },
   );
 
   app.get("/api/my-spaces", async (request) =>

@@ -1820,3 +1820,150 @@
     justify-content: start;
   }
 }
+
+.bf-credentials-panel {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+}
+.bf-credential-form,
+.bf-compliance-item,
+.bf-review-item {
+  display: grid;
+  gap: 13px;
+  padding: 16px;
+  border: 1px solid #e5e9e1;
+  border-radius: 12px;
+  background: #fff;
+}
+.bf-credential-list,
+.bf-compliance-list,
+.bf-review-list {
+  display: grid;
+  gap: 12px;
+}
+.bf-compliance-list h3 {
+  margin: 5px 0 0;
+}
+.bf-credential-item,
+.bf-review-item-head,
+.bf-compliance-item > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.bf-credential-item > div,
+.bf-review-item-head > div,
+.bf-compliance-item > header > div {
+  display: grid;
+  gap: 4px;
+}
+.bf-credential-item strong,
+.bf-review-item strong,
+.bf-compliance-item strong {
+  color: #20382e;
+  font-size: 0.9rem;
+}
+.bf-credential-item span,
+.bf-credential-item small,
+.bf-review-item-head span,
+.bf-review-item-head small,
+.bf-compliance-item small {
+  color: #68786f;
+  font-size: 0.75rem;
+}
+.bf-review-status {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 5px 8px;
+  border-radius: 99px;
+  background: #f1f3eb;
+  color: #52665a;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+.bf-review-status-pending,
+.bf-review-status-missing {
+  background: #fff1d6;
+  color: #795b14;
+}
+.bf-review-status-verified {
+  background: #e5f2e6;
+  color: #2d6339;
+}
+.bf-review-status-rejected,
+.bf-review-status-expired {
+  background: #f9e7e3;
+  color: #873a2d;
+}
+.bf-review-status-not-applicable {
+  background: #f1f3eb;
+}
+.bf-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #43584d;
+  font-size: 0.8rem;
+}
+.bf-check-row input {
+  accent-color: #426d48;
+}
+.bf-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bf-compliance-review {
+  display: grid;
+  gap: 10px;
+  padding: 13px 0;
+  border-top: 1px solid #e8ece5;
+}
+.bf-compliance-review > div:first-child {
+  display: grid;
+  gap: 5px;
+}
+.bf-inline-notice {
+  margin: 0;
+  color: #815f14;
+  font-size: 0.78rem;
+}
+.bf-public-credentials,
+.bf-public-profile-facts {
+  display: grid;
+  gap: 7px;
+}
+.bf-public-credentials span,
+.bf-public-credential {
+  display: grid;
+  gap: 3px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: #f0f4e9;
+  color: #355340;
+  font-size: 0.72rem;
+}
+.bf-public-credentials small,
+.bf-public-credential small {
+  color: #68786f;
+  font-size: 0.64rem;
+}
+.bf-public-profile-facts {
+  margin: 10px 0;
+  color: #66796f;
+  font-size: 0.72rem;
+}
+.bf-public-profile-facts p {
+  margin: 0;
+}
+@media (max-width: 680px) {
+  .bf-credential-item,
+  .bf-review-item-head,
+  .bf-compliance-item > header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

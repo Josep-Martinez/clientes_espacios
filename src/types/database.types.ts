@@ -757,6 +757,297 @@ export type Database = {
           },
         ];
       };
+      professional_credentials: {
+        Row: {
+          created_at: string;
+          credential_kind: string;
+          id: string;
+          is_public: boolean;
+          issued_on: string | null;
+          issuer: string;
+          professional_id: string;
+          qualification_code: string | null;
+          qualification_scope_code: string | null;
+          review_note: string | null;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          status: string;
+          territory_code: string;
+          title: string;
+          updated_at: string;
+          valid_until: string | null;
+        };
+        Insert: {
+          created_at?: string;
+          credential_kind: string;
+          id?: string;
+          is_public?: boolean;
+          issued_on?: string | null;
+          issuer: string;
+          professional_id: string;
+          qualification_code?: string | null;
+          qualification_scope_code?: string | null;
+          review_note?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          status?: string;
+          territory_code: string;
+          title: string;
+          updated_at?: string;
+          valid_until?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          credential_kind?: string;
+          id?: string;
+          is_public?: boolean;
+          issued_on?: string | null;
+          issuer?: string;
+          professional_id?: string;
+          qualification_code?: string | null;
+          qualification_scope_code?: string | null;
+          review_note?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          status?: string;
+          territory_code?: string;
+          title?: string;
+          updated_at?: string;
+          valid_until?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "professional_credentials_professional_id_fkey";
+            columns: ["professional_id"];
+            isOneToOne: false;
+            referencedRelation: "professionals";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "professional_credentials_reviewed_by_fkey";
+            columns: ["reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "actors";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      professional_legal_compliance: {
+        Row: {
+          census_reference: string | null;
+          created_at: string;
+          declaration_date: string | null;
+          declaration_review_note: string | null;
+          declaration_reviewed_at: string | null;
+          declaration_reviewed_by: string | null;
+          declaration_status: string;
+          id: string;
+          insurance_coverage_kind: string | null;
+          insurance_review_note: string | null;
+          insurance_reviewed_at: string | null;
+          insurance_reviewed_by: string | null;
+          insurance_status: string;
+          insurance_valid_until: string | null;
+          minor_certificate_checked_at: string | null;
+          minor_certificate_status: string;
+          minor_review_note: string | null;
+          minor_reviewed_at: string | null;
+          minor_reviewed_by: string | null;
+          profession_code: string;
+          professional_id: string;
+          territory_code: string;
+          updated_at: string;
+          works_with_minors: boolean;
+        };
+        Insert: {
+          census_reference?: string | null;
+          created_at?: string;
+          declaration_date?: string | null;
+          declaration_review_note?: string | null;
+          declaration_reviewed_at?: string | null;
+          declaration_reviewed_by?: string | null;
+          declaration_status?: string;
+          id?: string;
+          insurance_coverage_kind?: string | null;
+          insurance_review_note?: string | null;
+          insurance_reviewed_at?: string | null;
+          insurance_reviewed_by?: string | null;
+          insurance_status?: string;
+          insurance_valid_until?: string | null;
+          minor_certificate_checked_at?: string | null;
+          minor_certificate_status?: string;
+          minor_review_note?: string | null;
+          minor_reviewed_at?: string | null;
+          minor_reviewed_by?: string | null;
+          profession_code: string;
+          professional_id: string;
+          territory_code: string;
+          updated_at?: string;
+          works_with_minors?: boolean;
+        };
+        Update: {
+          census_reference?: string | null;
+          created_at?: string;
+          declaration_date?: string | null;
+          declaration_review_note?: string | null;
+          declaration_reviewed_at?: string | null;
+          declaration_reviewed_by?: string | null;
+          declaration_status?: string;
+          id?: string;
+          insurance_coverage_kind?: string | null;
+          insurance_review_note?: string | null;
+          insurance_reviewed_at?: string | null;
+          insurance_reviewed_by?: string | null;
+          insurance_status?: string;
+          insurance_valid_until?: string | null;
+          minor_certificate_checked_at?: string | null;
+          minor_certificate_status?: string;
+          minor_review_note?: string | null;
+          minor_reviewed_at?: string | null;
+          minor_reviewed_by?: string | null;
+          profession_code?: string;
+          professional_id?: string;
+          territory_code?: string;
+          updated_at?: string;
+          works_with_minors?: boolean;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "professional_legal_compliance_professional_id_fkey";
+            columns: ["professional_id"];
+            isOneToOne: false;
+            referencedRelation: "professionals";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "professional_legal_compliance_declaration_reviewed_by_fkey";
+            columns: ["declaration_reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "actors";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "professional_legal_compliance_insurance_reviewed_by_fkey";
+            columns: ["insurance_reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "actors";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "professional_legal_compliance_minor_reviewed_by_fkey";
+            columns: ["minor_reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "actors";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      professional_private_documents: {
+        Row: {
+          compliance_id: string | null;
+          content: string;
+          content_type: string;
+          created_at: string;
+          credential_id: string | null;
+          document_kind: string;
+          id: string;
+          original_filename: string;
+          professional_id: string;
+          sha256: string;
+        };
+        Insert: {
+          compliance_id?: string | null;
+          content: string;
+          content_type: string;
+          created_at?: string;
+          credential_id?: string | null;
+          document_kind: string;
+          id?: string;
+          original_filename: string;
+          professional_id: string;
+          sha256: string;
+        };
+        Update: {
+          compliance_id?: string | null;
+          content?: string;
+          content_type?: string;
+          created_at?: string;
+          credential_id?: string | null;
+          document_kind?: string;
+          id?: string;
+          original_filename?: string;
+          professional_id?: string;
+          sha256?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "professional_private_documents_professional_id_fkey";
+            columns: ["professional_id"];
+            isOneToOne: false;
+            referencedRelation: "professionals";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "professional_private_documents_credential_id_fkey";
+            columns: ["credential_id"];
+            isOneToOne: false;
+            referencedRelation: "professional_credentials";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "professional_private_documents_compliance_id_fkey";
+            columns: ["compliance_id"];
+            isOneToOne: false;
+            referencedRelation: "professional_legal_compliance";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      professional_qualification_rules: {
+        Row: {
+          acceptance_deadline: string | null;
+          is_active: boolean;
+          legal_reference: string;
+          legal_source_url: string;
+          profession_code: string;
+          profession_name: string;
+          qualification_code: string;
+          qualification_name: string;
+          qualification_scope_code: string;
+          requires_professional_insurance: boolean;
+          requires_responsible_declaration: boolean;
+          territory_code: string;
+        };
+        Insert: {
+          acceptance_deadline?: string | null;
+          is_active?: boolean;
+          legal_reference: string;
+          legal_source_url: string;
+          profession_code: string;
+          profession_name: string;
+          qualification_code: string;
+          qualification_name: string;
+          qualification_scope_code: string;
+          requires_professional_insurance?: boolean;
+          requires_responsible_declaration?: boolean;
+          territory_code: string;
+        };
+        Update: {
+          acceptance_deadline?: string | null;
+          is_active?: boolean;
+          legal_reference?: string;
+          legal_source_url?: string;
+          profession_code?: string;
+          profession_name?: string;
+          qualification_code?: string;
+          qualification_name?: string;
+          qualification_scope_code?: string;
+          requires_professional_insurance?: boolean;
+          requires_responsible_declaration?: boolean;
+          territory_code?: string;
+        };
+        Relationships: [];
+      };
       professional_preferences: {
         Row: {
           base_location_id: string;
@@ -765,7 +1056,6 @@ export type Database = {
           max_travel_minutes: number;
           modalities: string[];
           professional_id: string;
-          qualifications: string;
           training_approach: string;
         };
         ComputedFields: never;
@@ -776,7 +1066,6 @@ export type Database = {
           max_travel_minutes?: number;
           modalities?: string[];
           professional_id: string;
-          qualifications?: string;
           training_approach?: string;
         };
         Update: {
@@ -786,7 +1075,6 @@ export type Database = {
           max_travel_minutes?: number;
           modalities?: string[];
           professional_id?: string;
-          qualifications?: string;
           training_approach?: string;
         };
         Relationships: [
@@ -813,11 +1101,13 @@ export type Database = {
           categories: string[];
           headline: string;
           id: string;
+          languages: string[];
           public_location_id: string;
           public_zone: string;
           rating: number;
           review_count: number;
           slug: string;
+          years_experience: number | null;
         };
         ComputedFields: never;
         Insert: {
@@ -826,11 +1116,13 @@ export type Database = {
           categories?: string[];
           headline: string;
           id?: string;
+          languages?: string[];
           public_location_id: string;
           public_zone: string;
           rating: number;
           review_count?: number;
           slug: string;
+          years_experience?: number | null;
         };
         Update: {
           actor_id?: string;
@@ -838,11 +1130,13 @@ export type Database = {
           categories?: string[];
           headline?: string;
           id?: string;
+          languages?: string[];
           public_location_id?: string;
           public_zone?: string;
           rating?: number;
           review_count?: number;
           slug?: string;
+          years_experience?: number | null;
         };
         Relationships: [
           {
@@ -1004,9 +1298,13 @@ export type Database = {
           name: string;
           price_cents: number;
           professional_id: string;
+          qualification_required: boolean;
+          qualification_scope_code: string | null;
           required_equipment: string[];
+          serves_minors: boolean;
           service_format: string;
           slug: string;
+          territory_code: string;
         };
         ComputedFields: never;
         Insert: {
@@ -1020,9 +1318,13 @@ export type Database = {
           name: string;
           price_cents: number;
           professional_id: string;
+          qualification_required?: boolean;
+          qualification_scope_code?: string | null;
           required_equipment?: string[];
+          serves_minors?: boolean;
           service_format: string;
           slug: string;
+          territory_code?: string;
         };
         Update: {
           category?: string;
@@ -1035,9 +1337,13 @@ export type Database = {
           name?: string;
           price_cents?: number;
           professional_id?: string;
+          qualification_required?: boolean;
+          qualification_scope_code?: string | null;
           required_equipment?: string[];
+          serves_minors?: boolean;
           service_format?: string;
           slug?: string;
+          territory_code?: string;
         };
         Relationships: [
           {
@@ -1248,7 +1554,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      is_service_eligible: {
+        Args: { p_as_of?: string; p_service_id: string };
+        Returns: boolean;
+      };
     };
     Enums: {
       [_ in never]: never;

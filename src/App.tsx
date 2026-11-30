@@ -25,6 +25,8 @@ import {
 import type { CalendarDateRange } from "./domain/calendar.ts";
 import { AgendaView } from "./views/AgendaView.tsx";
 import { HowItWorksView } from "./views/HowItWorksView.tsx";
+import { ProfessionalCredentialsPanel } from "./views/ProfessionalCredentialsPanel.tsx";
+import { CredentialReviewView } from "./views/CredentialReviewView.tsx";
 
 type Page =
   | "explore"
@@ -32,6 +34,7 @@ type Page =
   | "professional"
   | "spaces"
   | "requests"
+  | "review"
   | "how-it-works";
 type Feedback = { kind: "success" | "error" | "info"; message: string } | null;
 
@@ -41,6 +44,15 @@ const BOOKING_MODES = [
   { value: "home", label: "A domicilio" },
   { value: "online", label: "En línea" },
 ] as const;
+const LANGUAGE_LABELS: Record<string, string> = {
+  es: "Español",
+  ca: "Valencià / Català",
+  en: "English",
+  fr: "Français",
+  it: "Italiano",
+  de: "Deutsch",
+  other: "Otro",
+};
 
 function hasRole(
   actor: BookFitActor | null,
@@ -119,6 +131,7 @@ function getRoleLabel(roles: BookFitActor["roles"]): string {
     client: "Cliente",
     professional: "Profesional",
     space_manager: "Gestor de espacio",
+    credential_reviewer: "Revisión de credenciales",
   };
   return roles.map((role) => labels[role]).join(" · ");
 }
@@ -407,6 +420,15 @@ export default function App() {
               Espacios
             </button>
           )}
+          {hasRole(actor, "credential_reviewer") && (
+            <button
+              aria-current={page === "review" ? "page" : undefined}
+              onClick={() => setPage("review")}
+              type="button"
+            >
+              Revisión interna
+            </button>
+          )}
           {actor && (
             <button
               aria-current={page === "requests" ? "page" : undefined}
@@ -520,6 +542,11 @@ export default function App() {
                 onFeedback={setFeedback}
               />
             )}
+            {page === "review" &&
+              actor &&
+              hasRole(actor, "credential_reviewer") && (
+                <CredentialReviewView onFeedback={setFeedback} />
+              )}
             {page === "how-it-works" && <HowItWorksView />}
           </>
         )}
@@ -724,6 +751,9 @@ function ExplorePage({
 
   const service =
     catalog.services.find((item) => item.id === serviceId) ?? null;
+  const serviceProfessional = catalog.professionals.find(
+    (item) => item.id === service?.professionalId,
+  );
   const dateRange = useMemo(
     () => ({ from: dateAfter(0), to: dateAfter(60) }),
     [],
@@ -1098,6 +1128,35 @@ function ExplorePage({
                 <span className="bf-rating">
                   ★ {service.professionalRating.toFixed(1)}
                 </span>
+                {serviceProfessional &&
+                  serviceProfessional.credentials.length > 0 && (
+                    <div className="bf-public-credentials">
+                      {serviceProfessional.credentials.map(
+                        (credential, index) => (
+                          <span key={`${credential.title}-${index}`}>
+                            <strong>{credential.title}</strong>
+                            {credential.professionName && (
+                              <small>{credential.professionName}</small>
+                            )}
+                            <small>
+                              {credential.kind === "complementary"
+                                ? "Formación complementaria · "
+                                : "Titulación habilitante · "}
+                              {credential.status === "example"
+                                ? "Revisión de ejemplo"
+                                : credential.status === "verified"
+                                  ? "Revisada por BookFit"
+                                  : "Declarada por el profesional"}
+                              {credential.kind === "enabling" &&
+                              credential.declarationDate
+                                ? ` · Declaración ${credential.declarationDate}`
+                                : ""}
+                            </small>
+                          </span>
+                        ),
+                      )}
+                    </div>
+                  )}
               </div>
             )}
             <div className="bf-form-row">
@@ -1388,40 +1447,96 @@ function ExplorePage({
           <span className="bf-muted">{catalog.services.length} servicios</span>
         </div>
         <div className="bf-service-grid">
-          {catalog.services.map((item, index) => (
-            <article
-              className={`bf-service-card bf-service-card-${(index % 4) + 1}`}
-              key={item.id}
-            >
-              <div className="bf-service-art">
-                <span>{String(index + 1).padStart(2, "0")}</span>
-                <i aria-hidden="true" />
-              </div>
-              <div className="bf-service-body">
-                <div className="bf-service-meta">
-                  <span>{item.category}</span>
-                  <span>★ {item.professionalRating.toFixed(1)}</span>
-                </div>
-                <h3>{item.name}</h3>
-                <p>{item.description}</p>
-                <div className="bf-service-bottom">
-                  <span>{item.professionalName}</span>
-                  <strong>Desde {money(item.priceCents)}</strong>
-                </div>
-                <button
-                  className="bf-text-action"
-                  onClick={() => {
-                    setServiceId(item.id);
-                    setSlots([]);
-                    window.scrollTo({ top: 360, behavior: "smooth" });
-                  }}
-                  type="button"
+          {catalog.services.map((item, index) =>
+            (() => {
+              const professional = catalog.professionals.find(
+                (candidate) => candidate.id === item.professionalId,
+              );
+              return (
+                <article
+                  className={`bf-service-card bf-service-card-${(index % 4) + 1}`}
+                  key={item.id}
                 >
-                  Elegir este servicio <span aria-hidden="true">→</span>
-                </button>
-              </div>
-            </article>
-          ))}
+                  <div className="bf-service-art">
+                    <span>{String(index + 1).padStart(2, "0")}</span>
+                    <i aria-hidden="true" />
+                  </div>
+                  <div className="bf-service-body">
+                    <div className="bf-service-meta">
+                      <span>{item.category}</span>
+                      <span>★ {item.professionalRating.toFixed(1)}</span>
+                    </div>
+                    <h3>{item.name}</h3>
+                    <p>{item.description}</p>
+                    {professional && (
+                      <div className="bf-public-profile-facts">
+                        <span>
+                          {professional.yearsExperience === null
+                            ? ""
+                            : `${professional.yearsExperience} años de experiencia`}
+                        </span>
+                        <span>
+                          {professional.languages
+                            .map(
+                              (language) =>
+                                LANGUAGE_LABELS[language] ?? language,
+                            )
+                            .join(" · ")}
+                        </span>
+                        {professional.trainingApproach && (
+                          <p>{professional.trainingApproach}</p>
+                        )}
+                        {professional.credentials.map(
+                          (credential, credentialIndex) => (
+                            <span
+                              className="bf-public-credential"
+                              key={`${credential.title}-${credentialIndex}`}
+                            >
+                              <strong>{credential.title}</strong>
+                              {credential.professionName && (
+                                <small>{credential.professionName}</small>
+                              )}
+                              <small>
+                                {credential.kind === "complementary"
+                                  ? "Formación complementaria · "
+                                  : "Titulación habilitante · "}
+                                {credential.status === "example"
+                                  ? "Revisión de ejemplo"
+                                  : credential.status === "verified"
+                                    ? "Revisada por BookFit"
+                                    : "Declarada por el profesional"}
+                                {credential.kind === "enabling" &&
+                                credential.declarationDate
+                                  ? ` · Declaración ${credential.declarationDate}`
+                                  : ""}
+                              </small>
+                            </span>
+                          ),
+                        )}
+                      </div>
+                    )}
+                    <div className="bf-service-bottom">
+                      <span>
+                        {item.professionalName} · {item.durationMinutes} min
+                      </span>
+                      <strong>Desde {money(item.priceCents)}</strong>
+                    </div>
+                    <button
+                      className="bf-text-action"
+                      onClick={() => {
+                        setServiceId(item.id);
+                        setSlots([]);
+                        window.scrollTo({ top: 360, behavior: "smooth" });
+                      }}
+                      type="button"
+                    >
+                      Elegir este servicio <span aria-hidden="true">→</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })(),
+          )}
         </div>
         {!catalog.services.length && (
           <div className="bf-empty">
@@ -1453,7 +1568,7 @@ function ExplorePage({
             <h2>Prueba el recorrido con un perfil local.</h2>
             <p>
               La sesión se guarda en el servidor y puedes cambiar entre cliente,
-              profesional y gestor.
+              profesional, gestor y revisor de credenciales.
             </p>
           </div>
           <button
@@ -1594,18 +1709,50 @@ function ProfessionalPage({
                   }
                 />
               </div>
-              <div className="bf-field">
-                <label htmlFor="bf-qualifications">
-                  Formación y certificaciones
-                </label>
-                <input
-                  id="bf-qualifications"
-                  maxLength={300}
-                  value={preferences.qualifications}
-                  onChange={(event) =>
-                    patch({ qualifications: event.currentTarget.value })
-                  }
-                />
+              <div className="bf-form-row">
+                <div className="bf-field">
+                  <label htmlFor="bf-years-experience">
+                    Años de experiencia
+                  </label>
+                  <input
+                    id="bf-years-experience"
+                    max="80"
+                    min="0"
+                    onChange={(event) =>
+                      patch({
+                        yearsExperience: event.currentTarget.value
+                          ? Number(event.currentTarget.value)
+                          : null,
+                      })
+                    }
+                    type="number"
+                    value={preferences.yearsExperience ?? ""}
+                  />
+                </div>
+                <div className="bf-field">
+                  <label htmlFor="bf-languages">Idiomas</label>
+                  <select
+                    id="bf-languages"
+                    multiple
+                    onChange={(event) =>
+                      patch({
+                        languages: Array.from(
+                          event.currentTarget.selectedOptions,
+                          (option) => option.value,
+                        ),
+                      })
+                    }
+                    value={preferences.languages}
+                  >
+                    <option value="es">Español</option>
+                    <option value="ca">Valencià / Català</option>
+                    <option value="en">English</option>
+                    <option value="fr">Français</option>
+                    <option value="it">Italiano</option>
+                    <option value="de">Deutsch</option>
+                    <option value="other">Otro</option>
+                  </select>
+                </div>
               </div>
               <div className="bf-field">
                 <label htmlFor="bf-base-location">Ubicación base</label>
@@ -1708,6 +1855,7 @@ function ProfessionalPage({
           </p>
         </aside>
       </div>
+      <ProfessionalCredentialsPanel onFeedback={onFeedback} />
     </section>
   );
 }
