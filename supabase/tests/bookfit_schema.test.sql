@@ -94,6 +94,11 @@ SELECT ok(
   'runtime can save professional preferences'
 );
 SELECT ok(has_table_privilege('bookfit_runtime', 'bookfit.professional_credentials', 'INSERT'), 'runtime can save private credentials');
+SELECT ok(
+  has_table_privilege('bookfit_runtime', 'bookfit.professional_legal_compliance', 'INSERT')
+  AND has_table_privilege('bookfit_runtime', 'bookfit.professional_legal_compliance', 'UPDATE'),
+  'runtime can save private legal compliance records'
+);
 SELECT ok(has_table_privilege('bookfit_runtime', 'bookfit.professional_private_documents', 'DELETE'), 'runtime can replace private evidence documents');
 SELECT ok(NOT has_table_privilege('anon', 'bookfit.professional_private_documents', 'SELECT'), 'anonymous role cannot read private credential documents');
 SELECT ok(NOT has_table_privilege('authenticated', 'bookfit.professional_private_documents', 'SELECT'), 'authenticated role cannot read private credential documents');
@@ -247,9 +252,13 @@ SELECT ok(
   NOT bookfit.is_service_eligible('40000000-0000-4000-8000-000000000003',DATE '2028-01-26'),
   'a transition credential cannot extend eligibility past the legal deadline even while it remains unexpired'
 );
+UPDATE bookfit.professional_credentials
+SET valid_until=DATE '2028-01-26'
+WHERE professional_id='30000000-0000-4000-8000-000000000002'
+  AND qualification_code='monitor_transition';
 SELECT ok(
   NOT bookfit.is_service_eligible('40000000-0000-4000-8000-000000000003',DATE '2028-01-27'),
-  'transition eligibility is unavailable after the credential expiration date'
+  'transition eligibility is unavailable once the verified credential expires'
 );
 
 SELECT throws_ok(
