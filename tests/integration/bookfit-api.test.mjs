@@ -403,6 +403,29 @@ test(
           201,
           declaredQualification.body,
         );
+        const catalogWithoutEvidence = await appRequest("GET", "/api/catalog");
+        const credentialsWithoutEvidence = catalogWithoutEvidence
+          .json()
+          .data.professionals.find(
+            (item) => item.id === ids.professional,
+          ).credentials;
+        assert.equal(
+          credentialsWithoutEvidence.some(
+            (item) => item.title === declaredQualification.json().data.title,
+          ),
+          false,
+        );
+        const declaredEvidence = await appRequest(
+          "POST",
+          `/api/professional/credentials/${declaredQualification.json().data.id}/document`,
+          professional,
+          Buffer.from("%PDF-1.4\nDeclared qualification evidence\n%%EOF\n"),
+          {
+            "content-type": "application/octet-stream",
+            "x-file-name": "declaracion-cafyd.pdf",
+          },
+        );
+        assert.equal(declaredEvidence.statusCode, 201, declaredEvidence.body);
         const catalogWithDeclaredCredential = await appRequest(
           "GET",
           "/api/catalog",
@@ -414,7 +437,10 @@ test(
           ).credentials;
         assert.ok(
           declaredPublicCredentials.some(
-            (item) => item.kind === "enabling" && item.status === "declared",
+            (item) =>
+              item.kind === "enabling" &&
+              item.title === declaredQualification.json().data.title &&
+              item.status === "declared",
           ),
         );
 

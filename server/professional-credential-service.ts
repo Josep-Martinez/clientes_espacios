@@ -6,8 +6,24 @@ import { madridTodayKey } from "./availability.ts";
 
 const maximumDocumentBytes = 5 * 1024 * 1024;
 const maximumProfessionalDocumentBytes = 50 * 1024 * 1024;
+const maximumProfessionalCredentials = 100;
 const monitorTransitionEffectiveDate = "2023-01-26";
 const supportedMimeTypes = ["application/pdf", "image/jpeg", "image/png"];
+
+export function assertProfessionalCredentialLimit(existingCount: number): void {
+  if (!Number.isSafeInteger(existingCount) || existingCount < 0)
+    throw new ApiError(
+      500,
+      "No se pudo comprobar el número de credenciales del perfil.",
+      "invalid_credential_count",
+    );
+  if (existingCount >= maximumProfessionalCredentials)
+    throw new ApiError(
+      409,
+      "El perfil ha alcanzado el límite de 100 credenciales. Actualiza una existente antes de añadir otra.",
+      "professional_credential_limit_exceeded",
+    );
+}
 
 export function assertProfessionalDocumentQuota(
   currentBytes: number,
@@ -460,30 +476,56 @@ export async function createProfessionalCredential(
     );
   }
 
-  const inserted = await pool.query<{ id: string }>(
-    `INSERT INTO bookfit.professional_credentials (
-       professional_id,credential_kind,territory_code,qualification_scope_code,
-       qualification_code,title,issuer,issued_on,transition_activity_start_date,
-       valid_until,status,is_public
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::date,$9::date,$10::date,'pending',$11)
-     RETURNING id`,
-    [
-      professionalId,
-      input.kind,
-      territoryCode,
-      scopeCode,
-      qualificationCode,
-      title,
-      issuer,
-      input.issuedOn ?? null,
-      transitionActivityStartDate,
-      acceptanceDeadline &&
-      (!input.validUntil || input.validUntil > acceptanceDeadline)
-        ? acceptanceDeadline
-        : (input.validUntil ?? null),
-      input.kind === "enabling" || input.isPublic,
-    ],
-  );
+  const inserted = await inTransaction(pool, async (client) => {
+    const professional = await client.query<{ id: string }>(
+      "SELECT id FROM bookfit.professionals WHERE id=$1 FOR UPDATE",
+      [professionalId],
+    );
+    if (!professional.rowCount)
+      throw new ApiError(
+        404,
+        "Perfil profesional no encontrado.",
+        "professional_not_found",
+      );
+    const count = await client.query<{ credential_count: string }>(
+      `SELECT COUNT(*)::text AS credential_count
+         FROM bookfit.professional_credentials WHERE professional_id=$1`,
+      [professionalId],
+    );
+    assertProfessionalCredentialLimit(
+      Number(count.rows[0].credential_count),
+    );
+    const result = await client.query<{ id: string }>(
+      `INSERT INTO bookfit.professional_credentials (
+         professional_id,credential_kind,territory_code,qualification_scope_code,
+         qualification_code,title,issuer,issued_on,transition_activity_start_date,
+         valid_until,status,is_public
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::date,$9::date,$10::date,'pending',$11)
+       RETURNING id`,
+      [
+        professionalId,
+        input.kind,
+        territoryCode,
+        scopeCode,
+        qualificationCode,
+        title,
+        issuer,
+        input.issuedOn ?? null,
+        transitionActivityStartDate,
+        acceptanceDeadline &&
+        (!input.validUntil || input.validUntil > acceptanceDeadline)
+          ? acceptanceDeadline
+          : (input.validUntil ?? null),
+        input.kind === "enabling" || input.isPublic,
+      ],
+    );
+    await client.query(
+      `INSERT INTO bookfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
+       VALUES($1,'professional.credential_submitted','professional_credential',$2,$3::jsonb)`,
+      [actor.actorId, result.rows[0].id, JSON.stringify({ kind: input.kind })],
+    );
+    return result;
+  });
   const details = await pool.query<CredentialRow>(
     `SELECT c.id,c.credential_kind,c.territory_code,c.qualification_scope_code,
             c.qualification_code,COALESCE(r.qualification_name,c.title) AS title,
@@ -498,11 +540,6 @@ export async function createProfessionalCredential(
         AND r.qualification_code=c.qualification_code
       WHERE c.id=$1`,
     [inserted.rows[0].id],
-  );
-  await pool.query(
-    `INSERT INTO bookfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
-     VALUES($1,'professional.credential_submitted','professional_credential',$2,$3::jsonb)`,
-    [actor.actorId, inserted.rows[0].id, JSON.stringify({ kind: input.kind })],
   );
   return mapCredential(details.rows[0]);
 }

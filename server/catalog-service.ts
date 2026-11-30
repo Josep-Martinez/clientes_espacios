@@ -174,6 +174,13 @@ export async function getCatalog(
             c.valid_until IS NULL
             OR c.valid_until >= (now() AT TIME ZONE 'Europe/Madrid')::date
           )))
+          AND (
+            c.review_note LIKE 'Revisión de ejemplo%'
+            OR EXISTS (
+              SELECT 1 FROM bookfit.professional_private_documents d
+               WHERE d.credential_id=c.id
+            )
+          )
         ORDER BY c.created_at DESC`,
       ),
     ]);
