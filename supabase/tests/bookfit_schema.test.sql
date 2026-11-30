@@ -1,7 +1,7 @@
 -- Run after the local migration and seed reset; all fixture writes are rolled back.
 BEGIN;
 
-SELECT plan(38);
+SELECT plan(50);
 
 SELECT ok(to_regnamespace('bookfit') IS NOT NULL, 'BookFit schema exists');
 SELECT ok(to_regclass('bookfit.actors') IS NOT NULL, 'actors table exists');
@@ -94,6 +94,7 @@ SELECT ok(
   'runtime can save professional preferences'
 );
 SELECT ok(has_table_privilege('bookfit_runtime', 'bookfit.professional_credentials', 'INSERT'), 'runtime can save private credentials');
+SELECT ok(has_table_privilege('bookfit_runtime', 'bookfit.professional_private_documents', 'DELETE'), 'runtime can replace private evidence documents');
 SELECT ok(NOT has_table_privilege('anon', 'bookfit.professional_private_documents', 'SELECT'), 'anonymous role cannot read private credential documents');
 SELECT ok(NOT has_table_privilege('authenticated', 'bookfit.professional_private_documents', 'SELECT'), 'authenticated role cannot read private credential documents');
 SELECT ok(
@@ -111,17 +112,144 @@ SELECT ok(
   'a pending habilitating credential blocks the service'
 );
 
+UPDATE bookfit.professional_credentials
+SET status='verified', reviewed_at=now(), reviewed_by='10000000-0000-4000-8000-000000000011'
+WHERE professional_id='30000000-0000-4000-8000-000000000001'
+  AND credential_kind='enabling';
+
+UPDATE bookfit.professional_legal_compliance
+SET declaration_status='pending',declaration_reviewed_at=NULL,declaration_reviewed_by=NULL
+WHERE professional_id='30000000-0000-4000-8000-000000000001'
+  AND territory_code='ES-VC' AND profession_code='physical_preparer';
+SELECT ok(
+  NOT bookfit.is_service_eligible('40000000-0000-4000-8000-000000000001'),
+  'a pending responsible declaration blocks the service'
+);
+UPDATE bookfit.professional_legal_compliance
+SET declaration_status='verified',declaration_reviewed_at=now(),
+    declaration_reviewed_by='10000000-0000-4000-8000-000000000011'
+WHERE professional_id='30000000-0000-4000-8000-000000000001'
+  AND territory_code='ES-VC' AND profession_code='physical_preparer';
+
+UPDATE bookfit.professional_legal_compliance
+SET census_reference=NULL
+WHERE professional_id='30000000-0000-4000-8000-000000000001'
+  AND territory_code='ES-VC' AND profession_code='physical_preparer';
+SELECT ok(
+  NOT bookfit.is_service_eligible('40000000-0000-4000-8000-000000000001'),
+  'missing census reference blocks the service even when the declaration was reviewed'
+);
+UPDATE bookfit.professional_legal_compliance
+SET census_reference='DEMO-CENSO-001'
+WHERE professional_id='30000000-0000-4000-8000-000000000001'
+  AND territory_code='ES-VC' AND profession_code='physical_preparer';
+
+UPDATE bookfit.professional_legal_compliance
+SET insurance_valid_until=current_date - 1
+WHERE professional_id='30000000-0000-4000-8000-000000000001'
+  AND territory_code='ES-VC' AND profession_code='physical_preparer';
+SELECT ok(
+  NOT bookfit.is_service_eligible('40000000-0000-4000-8000-000000000001'),
+  'expired professional insurance blocks the service'
+);
+UPDATE bookfit.professional_legal_compliance
+SET insurance_coverage_kind='employer',insurance_valid_until=current_date + 365
+WHERE professional_id='30000000-0000-4000-8000-000000000001'
+  AND territory_code='ES-VC' AND profession_code='physical_preparer';
+SELECT ok(
+  bookfit.is_service_eligible('40000000-0000-4000-8000-000000000001'),
+  'verified employer coverage is accepted for professional insurance'
+);
+
+UPDATE bookfit.services SET serves_minors=true
+WHERE id='40000000-0000-4000-8000-000000000001';
+SELECT ok(
+  NOT bookfit.is_service_eligible('40000000-0000-4000-8000-000000000001'),
+  'a service for minors is blocked until the conditional certificate check is reviewed'
+);
+UPDATE bookfit.professional_legal_compliance
+SET works_with_minors=true,minor_certificate_status='verified',
+    minor_certificate_checked_at=declaration_date,minor_reviewed_at=now(),
+    minor_reviewed_by='10000000-0000-4000-8000-000000000011'
+WHERE professional_id='30000000-0000-4000-8000-000000000001'
+  AND territory_code='ES-VC' AND profession_code='physical_preparer';
+SELECT ok(
+  bookfit.is_service_eligible('40000000-0000-4000-8000-000000000001'),
+  'the service is eligible after the applicable minors certificate is reviewed'
+);
+UPDATE bookfit.services SET serves_minors=false
+WHERE id='40000000-0000-4000-8000-000000000001';
+UPDATE bookfit.professional_legal_compliance
+SET works_with_minors=false,minor_certificate_status='not_applicable',
+    minor_certificate_checked_at=NULL,minor_reviewed_at=NULL,minor_reviewed_by=NULL
+WHERE professional_id='30000000-0000-4000-8000-000000000001'
+  AND territory_code='ES-VC' AND profession_code='physical_preparer';
+
+DELETE FROM bookfit.professional_credentials
+WHERE professional_id='30000000-0000-4000-8000-000000000001'
+  AND credential_kind='enabling';
 INSERT INTO bookfit.professional_credentials (
   professional_id, credential_kind, qualification_scope_code, territory_code,
-  qualification_code, title, issuer, status, is_public
+  qualification_code, title, issuer, status, is_public, reviewed_at, reviewed_by
 ) VALUES (
   '30000000-0000-4000-8000-000000000001', 'complementary', NULL, 'ES-VC',
-  NULL, 'Curso privado de entrenamiento personal', 'Centro privado', 'pending', true
+  NULL, 'Curso privado de entrenamiento personal', 'Centro privado', 'verified', true,
+  now(), '10000000-0000-4000-8000-000000000011'
 );
 
 SELECT ok(
   NOT bookfit.is_service_eligible('40000000-0000-4000-8000-000000000001'),
-  'a verified complementary course cannot unlock a regulated service'
+  'a verified complementary course cannot replace a missing enabling credential'
+);
+SELECT ok(
+  NOT bookfit.is_service_eligible('40000000-0000-4000-8000-000000000008'),
+  'an unmapped service is blocked until its profession and qualification rules are configured'
+);
+SELECT throws_ok(
+  $$INSERT INTO bookfit.professional_credentials (
+      professional_id,credential_kind,territory_code,qualification_scope_code,
+      qualification_code,title,issuer,transition_activity_start_date
+    ) VALUES (
+      '30000000-0000-4000-8000-000000000001','enabling','ES-VC',
+      'basic_conditioning','monitor_transition','Régimen transitorio',
+      'Centro de formación',DATE '2023-01-27'
+    )$$,
+  '23514', NULL,
+  'transition credentials require evidence of practice by the law effective date'
+);
+
+UPDATE bookfit.professional_credentials
+SET status='pending',reviewed_at=NULL,reviewed_by=NULL
+WHERE professional_id='30000000-0000-4000-8000-000000000002'
+  AND qualification_scope_code='basic_conditioning';
+UPDATE bookfit.professional_legal_compliance
+SET insurance_valid_until=DATE '2028-12-31'
+WHERE professional_id='30000000-0000-4000-8000-000000000002'
+  AND territory_code='ES-VC' AND profession_code='sports_monitor';
+INSERT INTO bookfit.professional_credentials (
+  professional_id,credential_kind,territory_code,qualification_scope_code,
+  qualification_code,title,issuer,transition_activity_start_date,valid_until,
+  status,is_public,reviewed_at,reviewed_by
+) VALUES (
+  '30000000-0000-4000-8000-000000000002','enabling','ES-VC','basic_conditioning',
+  'monitor_transition','Régimen transitorio','Centro de formación',DATE '2023-01-26',
+  DATE '2028-01-26','verified',true,now(),'10000000-0000-4000-8000-000000000011'
+);
+SELECT ok(
+  bookfit.is_service_eligible('40000000-0000-4000-8000-000000000003',DATE '2028-01-26'),
+  'transition eligibility includes its legal deadline date'
+);
+UPDATE bookfit.professional_credentials
+SET valid_until=DATE '2028-01-27'
+WHERE professional_id='30000000-0000-4000-8000-000000000002'
+  AND qualification_code='monitor_transition';
+SELECT ok(
+  NOT bookfit.is_service_eligible('40000000-0000-4000-8000-000000000003',DATE '2028-01-26'),
+  'a transition credential cannot extend eligibility past the legal deadline even while it remains unexpired'
+);
+SELECT ok(
+  NOT bookfit.is_service_eligible('40000000-0000-4000-8000-000000000003',DATE '2028-01-27'),
+  'transition eligibility is unavailable after the credential expiration date'
 );
 
 SELECT throws_ok(

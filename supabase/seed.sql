@@ -125,15 +125,15 @@ JOIN bookfit.professional_qualification_rules rule
 
 INSERT INTO bookfit.professional_legal_compliance (
   professional_id, territory_code, profession_code, declaration_status,
-  declaration_date, census_reference, declaration_reviewed_at,
+  declaration_date, census_reference, declaration_review_note, declaration_reviewed_at,
   declaration_reviewed_by, insurance_status, insurance_coverage_kind,
-  insurance_valid_until, insurance_reviewed_at, insurance_reviewed_by
+  insurance_valid_until, insurance_review_note, insurance_reviewed_at, insurance_reviewed_by
 )
 VALUES
-  ('30000000-0000-4000-8000-000000000001','ES-VC','physical_preparer','verified',current_date - 30,'DEMO-CENSO-001',now(),'10000000-0000-4000-8000-000000000011','verified','professional_association',current_date + 365,now(),'10000000-0000-4000-8000-000000000011'),
-  ('30000000-0000-4000-8000-000000000002','ES-VC','physical_preparer','verified',current_date - 30,'DEMO-CENSO-002-PREP',now(),'10000000-0000-4000-8000-000000000011','verified','individual',current_date + 365,now(),'10000000-0000-4000-8000-000000000011'),
-  ('30000000-0000-4000-8000-000000000002','ES-VC','sports_monitor','verified',current_date - 30,'DEMO-CENSO-002',now(),'10000000-0000-4000-8000-000000000011','verified','individual',current_date + 365,now(),'10000000-0000-4000-8000-000000000011'),
-  ('30000000-0000-4000-8000-000000000004','ES-VC','sports_monitor','verified',current_date - 30,'DEMO-CENSO-004',now(),'10000000-0000-4000-8000-000000000011','verified','individual',current_date + 365,now(),'10000000-0000-4000-8000-000000000011');
+  ('30000000-0000-4000-8000-000000000001','ES-VC','physical_preparer','verified',current_date - 30,'DEMO-CENSO-001','Revisión de ejemplo para entorno local; no valida una persona real.',now(),'10000000-0000-4000-8000-000000000011','verified','professional_association',current_date + 365,'Revisión de ejemplo para entorno local; no valida una persona real.',now(),'10000000-0000-4000-8000-000000000011'),
+  ('30000000-0000-4000-8000-000000000002','ES-VC','physical_preparer','verified',current_date - 30,'DEMO-CENSO-002-PREP','Revisión de ejemplo para entorno local; no valida una persona real.',now(),'10000000-0000-4000-8000-000000000011','verified','individual',current_date + 365,'Revisión de ejemplo para entorno local; no valida una persona real.',now(),'10000000-0000-4000-8000-000000000011'),
+  ('30000000-0000-4000-8000-000000000002','ES-VC','sports_monitor','verified',current_date - 30,'DEMO-CENSO-002','Revisión de ejemplo para entorno local; no valida una persona real.',now(),'10000000-0000-4000-8000-000000000011','verified','individual',current_date + 365,'Revisión de ejemplo para entorno local; no valida una persona real.',now(),'10000000-0000-4000-8000-000000000011'),
+  ('30000000-0000-4000-8000-000000000004','ES-VC','sports_monitor','verified',current_date - 30,'DEMO-CENSO-004','Revisión de ejemplo para entorno local; no valida una persona real.',now(),'10000000-0000-4000-8000-000000000011','verified','individual',current_date + 365,'Revisión de ejemplo para entorno local; no valida una persona real.',now(),'10000000-0000-4000-8000-000000000011');
 
 INSERT INTO bookfit.spaces
 (id, slug, name, kind, location_id, capacity, equipment, amenities, description, price_per_occurrence_cents, access_instructions) VALUES

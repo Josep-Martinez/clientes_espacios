@@ -230,7 +230,6 @@ INSERT INTO bookfit.professional_qualification_rules (
   ('ES-VC','sports_monitor','Monitor/a deportivo/a','formative_activity','cafyd_degree','Grado en Ciencias de la Actividad Física y del Deporte','Ley 2/2022, art. 13.3','https://www.boe.es/buscar/act.php?id=BOE-A-2022-13726',true,true),
   ('ES-VC','sports_monitor','Monitor/a deportivo/a','formative_activity','cafyd_licenciatura','Licenciatura equivalente en Ciencias de la Actividad Física y del Deporte','Ley 2/2022, art. 13.3','https://www.boe.es/buscar/act.php?id=BOE-A-2022-13726',true,true),
   ('ES-VC','sports_monitor','Monitor/a deportivo/a','formative_activity','afda0311','Certificado profesional AFDA0311: Instrucción de yoga','Ley 2/2022, art. 13.6 y anexo','https://www.boe.es/buscar/act.php?id=BOE-A-2022-13726',true,true),
-  ('ES-VC','sports_monitor','Monitor/a deportivo/a','formative_activity','sports_homologated','Titulación deportiva oficial correspondiente a la modalidad y reconocida para la actividad formativa','Ley 2/2022, arts. 12 y 13.3','https://www.boe.es/buscar/act.php?id=BOE-A-2022-13726',true,true),
   ('ES-VC','sports_monitor','Monitor/a deportivo/a','formative_activity','monitor_transition','Régimen transitorio para quien ya ejercía como monitor/a al entrar en vigor la ley (revisión interna; límite legal 26/01/2028)','Ley 2/2022, disposición transitoria primera','https://www.boe.es/buscar/act.php?id=BOE-A-2022-13726',true,true),
   ('ES-VC','physiotherapist','Fisioterapeuta','physiotherapy','physiotherapy_degree','Grado en Fisioterapia o titulación oficial equivalente/homologada','Ley 44/2003, arts. 2 y 7; Orden CIN/2135/2008','https://www.boe.es/eli/es/l/2003/11/21/44',false,false),
   ('ES-VC','podiatrist','Podólogo/a','podiatry','podiatry_degree','Grado en Podología o titulación oficial equivalente/homologada','Ley 44/2003, arts. 2 y 7','https://www.boe.es/eli/es/l/2003/11/21/44',false,false),
@@ -251,7 +250,7 @@ UPDATE bookfit.professional_qualification_rules
 
 CREATE OR REPLACE FUNCTION bookfit.is_service_eligible(
   p_service_id uuid,
-  p_as_of date DEFAULT current_date
+  p_as_of date DEFAULT ((now() AT TIME ZONE 'Europe/Madrid')::date)
 ) RETURNS boolean
 LANGUAGE sql
 STABLE

@@ -30,6 +30,7 @@ function statusLabel(status: string): string {
     declared: "Declarada por el profesional",
     rejected: "Rechazada",
     expired: "Caducada",
+    example: "Revisión de ejemplo",
     not_applicable: "No aplica",
   };
   return labels[status] ?? status;
@@ -60,6 +61,8 @@ export function ProfessionalCredentialsPanel({
   const [title, setTitle] = useState("");
   const [issuer, setIssuer] = useState("");
   const [issuedOn, setIssuedOn] = useState("");
+  const [transitionActivityStartDate, setTransitionActivityStartDate] =
+    useState("");
   const [validUntil, setValidUntil] = useState("");
   const [isPublic, setIsPublic] = useState(true);
   const [file, setFile] = useState<File | null>(null);
@@ -119,6 +122,10 @@ export function ProfessionalCredentialsPanel({
               qualificationCode: selectedOption?.qualificationCode,
               issuer,
               issuedOn: issuedOn || null,
+              transitionActivityStartDate:
+                selectedOption?.qualificationCode === "monitor_transition"
+                  ? transitionActivityStartDate || null
+                  : null,
               validUntil: validUntil || null,
               isPublic: true,
             }
@@ -139,6 +146,7 @@ export function ProfessionalCredentialsPanel({
       setTitle("");
       setIssuer("");
       setIssuedOn("");
+      setTransitionActivityStartDate("");
       setValidUntil("");
       setFile(null);
       onFeedback({
@@ -290,6 +298,10 @@ export function ProfessionalCredentialsPanel({
   if (loading)
     return <section className="bf-panel">Cargando credenciales…</section>;
   if (!dashboard) return null;
+  const selectedOption = dashboard.options[optionIndex];
+  const isMonitorTransition =
+    kind === "enabling" &&
+    selectedOption?.qualificationCode === "monitor_transition";
 
   return (
     <section className="bf-panel bf-credentials-panel">
@@ -304,7 +316,8 @@ export function ProfessionalCredentialsPanel({
         Separamos las titulaciones que habilitan para tus servicios de los
         cursos complementarios. La titulación habilitante y la fecha de
         declaración aparecen en el perfil público; los documentos solo los
-        consulta el equipo revisor.
+        consulta el equipo revisor. Cada archivo admite hasta 5 MB y el perfil
+        hasta 50 MB de documentación privada.
       </p>
 
       <form
@@ -364,6 +377,27 @@ export function ProfessionalCredentialsPanel({
             </div>
           )}
         </div>
+        {isMonitorTransition && (
+          <div className="bf-field">
+            <label htmlFor="bf-transition-start-date">
+              Inicio del ejercicio profesional (máx. 26/01/2023)
+            </label>
+            <input
+              id="bf-transition-start-date"
+              max="2023-01-26"
+              onChange={(event) =>
+                setTransitionActivityStartDate(event.currentTarget.value)
+              }
+              required
+              type="date"
+              value={transitionActivityStartDate}
+            />
+            <small>
+              Adjunta evidencia de que ya ejercías en esa fecha. La aprobación
+              requiere revisión manual.
+            </small>
+          </div>
+        )}
         {kind === "complementary" && (
           <div className="bf-field">
             <label htmlFor="bf-complementary-title">Nombre del curso</label>
@@ -509,6 +543,7 @@ function CredentialCard({
     file: File | null,
   ) => Promise<void>;
 }) {
+  const displayStatus = credential.isSample ? "example" : credential.status;
   return (
     <article className="bf-credential-item">
       <div>
@@ -522,9 +557,15 @@ function CredentialCard({
         {credential.validUntil && (
           <small>Válida hasta {credential.validUntil}</small>
         )}
+        {credential.transitionActivityStartDate && (
+          <small>
+            Inicio de ejercicio declarado:{" "}
+            {credential.transitionActivityStartDate}
+          </small>
+        )}
       </div>
-      <span className={statusClass(credential.status)}>
-        {statusLabel(credential.status)}
+      <span className={statusClass(displayStatus)}>
+        {statusLabel(displayStatus)}
       </span>
       {credential.status !== "verified" && credential.status !== "expired" && (
         <label className="bf-file-replace">

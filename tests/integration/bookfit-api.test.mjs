@@ -377,12 +377,45 @@ test(
         assert.ok(Array.isArray(publicProfessional.credentials));
         assert.ok(
           publicProfessional.credentials.some(
-            (item) => item.status === "verified" && item.kind === "enabling",
+            (item) => item.status === "example" && item.kind === "enabling",
           ),
         );
         assert.doesNotMatch(
           publicCatalog.body,
           /documentContent|censusReference|insuranceValidUntil/i,
+        );
+
+        const declaredQualification = await appRequest(
+          "POST",
+          "/api/professional/credentials",
+          professional,
+          {
+            kind: "enabling",
+            territoryCode: "ES-VC",
+            scopeCode: "physical_preparation",
+            qualificationCode: "cafyd_licenciatura",
+            issuer: "Universidad de ejemplo",
+            isPublic: true,
+          },
+        );
+        assert.equal(
+          declaredQualification.statusCode,
+          201,
+          declaredQualification.body,
+        );
+        const catalogWithDeclaredCredential = await appRequest(
+          "GET",
+          "/api/catalog",
+        );
+        const declaredPublicCredentials = catalogWithDeclaredCredential
+          .json()
+          .data.professionals.find(
+            (item) => item.id === ids.professional,
+          ).credentials;
+        assert.ok(
+          declaredPublicCredentials.some(
+            (item) => item.kind === "enabling" && item.status === "declared",
+          ),
         );
 
         const privateCredentials = await appRequest(

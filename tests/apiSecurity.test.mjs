@@ -103,4 +103,22 @@ describe("BookFit API security invariants", () => {
       await app.close();
     }
   });
+
+  it("applies the private-document upload limit to compliance routes", async () => {
+    const app = createApp(noDatabase, config);
+    await app.ready();
+    try {
+      const url =
+        "/api/professional/compliance/10000000-0000-4000-8000-000000000001/documents/declaration";
+      for (let i = 0; i < 12; i += 1) {
+        const response = await app.inject({ method: "POST", url });
+        assert.notEqual(response.statusCode, 429);
+      }
+      const limited = await app.inject({ method: "POST", url });
+      assert.equal(limited.statusCode, 429);
+      assert.ok(Number(limited.headers["retry-after"]) >= 1);
+    } finally {
+      await app.close();
+    }
+  });
 });

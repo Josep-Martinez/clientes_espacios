@@ -156,7 +156,8 @@ export async function getCatalog(
               CASE WHEN c.review_note LIKE 'Revisión de ejemplo%' THEN 'example'
                    WHEN c.status='verified' THEN 'verified'
                    ELSE 'declared' END AS status,
-              lc.declaration_date::text
+              CASE WHEN lc.declaration_status='verified'
+                   THEN lc.declaration_date::text ELSE NULL END AS declaration_date
          FROM bookfit.professional_credentials c
          JOIN bookfit.professionals p ON p.id=c.professional_id
          JOIN bookfit.actors a ON a.id=p.actor_id
@@ -169,13 +170,10 @@ export async function getCatalog(
           AND lc.territory_code=c.territory_code
           AND lc.profession_code=r.profession_code
         WHERE c.is_public
-          AND (c.status='pending' OR (c.status='verified' AND (c.valid_until IS NULL OR c.valid_until>=current_date)))
-          AND EXISTS (SELECT 1 FROM bookfit.services available
-                       WHERE available.professional_id=c.professional_id
-                         AND bookfit.is_service_eligible(available.id)
-                         AND (c.credential_kind='complementary'
-                              OR (available.qualification_scope_code=c.qualification_scope_code
-                                  AND available.territory_code=c.territory_code)))
+          AND (c.status='pending' OR (c.status='verified' AND (
+            c.valid_until IS NULL
+            OR c.valid_until >= (now() AT TIME ZONE 'Europe/Madrid')::date
+          )))
         ORDER BY c.created_at DESC`,
       ),
     ]);

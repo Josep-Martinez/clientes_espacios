@@ -2,11 +2,35 @@ import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import { inTransaction, type PoolClient } from "./db.ts";
 import { ApiError, type ActorContext } from "./contracts.ts";
+import { madridTodayKey } from "./availability.ts";
 
 const maximumDocumentBytes = 5 * 1024 * 1024;
 const maximumProfessionalDocumentBytes = 50 * 1024 * 1024;
 const monitorTransitionEffectiveDate = "2023-01-26";
 const supportedMimeTypes = ["application/pdf", "image/jpeg", "image/png"];
+
+export function assertProfessionalDocumentQuota(
+  currentBytes: number,
+  incomingBytes: number,
+): void {
+  if (
+    !Number.isSafeInteger(currentBytes) ||
+    !Number.isSafeInteger(incomingBytes) ||
+    currentBytes < 0 ||
+    incomingBytes < 0
+  )
+    throw new ApiError(
+      500,
+      "No se pudo calcular el almacenamiento privado del perfil.",
+      "invalid_document_storage_usage",
+    );
+  if (currentBytes + incomingBytes > maximumProfessionalDocumentBytes)
+    throw new ApiError(
+      413,
+      "El límite de almacenamiento privado del perfil es 50 MB. Sustituye documentos anteriores antes de añadir más.",
+      "professional_document_quota_exceeded",
+    );
+}
 
 interface CredentialOptionRow {
   territory_code: string;
@@ -127,7 +151,7 @@ function isDate(value: string | null | undefined): value is string {
 function mapCredential(row: CredentialRow, now = new Date()) {
   const expired =
     row.valid_until !== null &&
-    row.valid_until < now.toISOString().slice(0, 10) &&
+    row.valid_until < madridTodayKey(now) &&
     row.status === "verified";
   return {
     id: row.id,
@@ -143,6 +167,9 @@ function mapCredential(row: CredentialRow, now = new Date()) {
     transitionActivityStartDate: row.transition_activity_start_date,
     validUntil: row.valid_until,
     status: expired ? "expired" : row.status,
+    isSample:
+      row.status === "verified" &&
+      (row.review_note?.startsWith("Revisión de ejemplo") ?? false),
     isPublic: row.is_public,
     reviewNote: row.review_note,
     reviewedAt: row.reviewed_at?.toISOString() ?? null,
@@ -168,6 +195,10 @@ export async function getProfessionalCredentials(
           AND r.qualification_scope_code=s.qualification_scope_code
           AND r.is_active
         WHERE s.professional_id=$1
+          AND (
+            r.acceptance_deadline IS NULL
+            OR r.acceptance_deadline >= (now() AT TIME ZONE 'Europe/Madrid')::date
+          )
         ORDER BY r.profession_name,r.qualification_name`,
       [professionalId],
     ),
@@ -263,20 +294,28 @@ async function getProfessionalComplianceRows(
 }
 
 function mapCompliance(row: ComplianceRow) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = madridTodayKey();
+  const declarationIsSample =
+    row.declaration_status === "verified" &&
+    (row.declaration_review_note?.startsWith("Revisión de ejemplo") ?? false);
+  const insuranceIsSample =
+    row.insurance_status === "verified" &&
+    (row.insurance_review_note?.startsWith("Revisión de ejemplo") ?? false);
   const insuranceStatus =
     row.insurance_status === "verified" &&
     row.insurance_valid_until !== null &&
     row.insurance_valid_until < today
       ? "expired"
-      : row.insurance_status;
+      : insuranceIsSample
+        ? "example"
+        : row.insurance_status;
   return {
     id: row.id,
     territoryCode: row.territory_code,
     professionCode: row.profession_code,
     professionName: row.profession_name,
     requiresResponsibleDeclaration: row.requires_responsible_declaration,
-    declarationStatus: row.declaration_status,
+    declarationStatus: declarationIsSample ? "example" : row.declaration_status,
     declarationDate: row.declaration_date,
     censusReference: row.census_reference,
     declarationReviewNote: row.declaration_review_note,
@@ -374,6 +413,12 @@ export async function createProfessionalCredential(
         "qualification_not_applicable",
       );
     acceptanceDeadline = option.rows[0].acceptance_deadline;
+    if (acceptanceDeadline && acceptanceDeadline < madridTodayKey())
+      throw new ApiError(
+        410,
+        "El plazo legal de este régimen transitorio ya terminó.",
+        "qualification_deadline_passed",
+      );
     if (option.rows[0].qualification_code === "monitor_transition") {
       if (
         !input.transitionActivityStartDate ||
@@ -546,21 +591,12 @@ async function enforceProfessionalDocumentQuota(
              FROM bookfit.professional_private_documents
             WHERE professional_id=$1
               AND (compliance_id IS DISTINCT FROM $2::uuid OR document_kind <> $3)`,
-          [
-            professionalId,
-            replacement.complianceId,
-            replacement.documentKind,
-          ],
+          [professionalId, replacement.complianceId, replacement.documentKind],
         );
-  if (
-    Number(usage.rows[0].bytes_used) + incomingBytes >
-    maximumProfessionalDocumentBytes
-  )
-    throw new ApiError(
-      413,
-      "El límite de almacenamiento privado del perfil es 50 MB. Sustituye documentos anteriores antes de añadir más.",
-      "professional_document_quota_exceeded",
-    );
+  assertProfessionalDocumentQuota(
+    Number(usage.rows[0].bytes_used),
+    incomingBytes,
+  );
 }
 
 export async function uploadCredentialDocument(
@@ -587,9 +623,14 @@ export async function uploadCredentialDocument(
         "Credencial no encontrada.",
         "credential_not_found",
       );
-    await enforceProfessionalDocumentQuota(client, professionalId, bytes.length, {
-      credentialId,
-    });
+    await enforceProfessionalDocumentQuota(
+      client,
+      professionalId,
+      bytes.length,
+      {
+        credentialId,
+      },
+    );
     const kind =
       credential.rows[0].credential_kind === "enabling"
         ? "qualification"
@@ -736,7 +777,7 @@ export async function updateProfessionalCompliance(
   if (input.worksWithMinors) {
     const checkedAt = input.minorCertificateCheckedAt ?? "";
     const declarationDate = input.declarationDate ?? "";
-    const today = new Date().toISOString().slice(0, 10);
+    const today = madridTodayKey();
     if (
       checkedAt > today ||
       (requiresDeclaration &&
@@ -920,10 +961,15 @@ export async function uploadComplianceDocument(
         "Datos de cumplimiento no encontrados.",
         "compliance_not_found",
       );
-    await enforceProfessionalDocumentQuota(client, professionalId, bytes.length, {
-      complianceId,
-      documentKind: kind,
-    });
+    await enforceProfessionalDocumentQuota(
+      client,
+      professionalId,
+      bytes.length,
+      {
+        complianceId,
+        documentKind: kind,
+      },
+    );
     await client.query(
       "DELETE FROM bookfit.professional_private_documents WHERE compliance_id=$1 AND document_kind=$2",
       [complianceId, kind],
@@ -985,7 +1031,8 @@ export async function getPendingReviews(
     pool.query(
       `SELECT c.id,c.credential_kind,c.territory_code,c.qualification_scope_code,
               c.qualification_code,COALESCE(r.qualification_name,c.title) AS title,
-              c.issuer,c.issued_on::text,c.valid_until::text,c.status,
+              c.issuer,c.issued_on::text,c.transition_activity_start_date::text,
+              c.valid_until::text,c.status,
               p.id AS professional_id,a.display_name AS professional_name,
               r.profession_name,d.id AS document_id,d.original_filename
          FROM bookfit.professional_credentials c
@@ -1113,8 +1160,11 @@ export async function reviewCredential(
       id: string;
       valid_until: string | null;
       professional_id: string;
+      qualification_code: string | null;
+      transition_activity_start_date: string | null;
     }>(
-      `SELECT id,valid_until::text,professional_id
+      `SELECT id,valid_until::text,professional_id,qualification_code,
+              transition_activity_start_date::text
          FROM bookfit.professional_credentials WHERE id=$1 FOR UPDATE`,
       [credentialId],
     );
@@ -1126,8 +1176,19 @@ export async function reviewCredential(
       );
     if (input.status === "verified") {
       if (
+        credential.rows[0].qualification_code === "monitor_transition" &&
+        (!credential.rows[0].transition_activity_start_date ||
+          credential.rows[0].transition_activity_start_date >
+            monitorTransitionEffectiveDate)
+      )
+        throw new ApiError(
+          409,
+          "La fecha de inicio del régimen transitorio debe acreditarse antes de aprobar.",
+          "transition_activity_date_required",
+        );
+      if (
         credential.rows[0].valid_until &&
-        credential.rows[0].valid_until < new Date().toISOString().slice(0, 10)
+        credential.rows[0].valid_until < madridTodayKey()
       )
         throw new ApiError(
           409,
@@ -1192,12 +1253,13 @@ export async function reviewCompliance(
     const row = await client.query<{
       id: string;
       declaration_date: string | null;
+      census_reference: string | null;
       insurance_coverage_kind: string | null;
       insurance_valid_until: string | null;
       works_with_minors: boolean;
       minor_certificate_checked_at: string | null;
     }>(
-      `SELECT id,declaration_date::text,insurance_coverage_kind,
+      `SELECT id,declaration_date::text,census_reference,insurance_coverage_kind,
               insurance_valid_until::text,works_with_minors,minor_certificate_checked_at::text
          FROM bookfit.professional_legal_compliance WHERE id=$1 FOR UPDATE`,
       [complianceId],
@@ -1216,6 +1278,12 @@ export async function reviewCompliance(
           "Falta la fecha de presentación de la declaración.",
           "declaration_date_required",
         );
+      if (!compliance.census_reference?.trim())
+        throw new ApiError(
+          409,
+          "Falta la referencia del Censo para esta profesión.",
+          "declaration_census_required",
+        );
       await requireComplianceDocument(client, complianceId, "declaration");
       await client.query(
         `UPDATE bookfit.professional_legal_compliance
@@ -1233,7 +1301,7 @@ export async function reviewCompliance(
         );
       if (
         !compliance.insurance_valid_until ||
-        compliance.insurance_valid_until < new Date().toISOString().slice(0, 10)
+        compliance.insurance_valid_until < madridTodayKey()
       ) {
         throw new ApiError(
           409,

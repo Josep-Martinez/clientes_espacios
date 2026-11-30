@@ -1893,6 +1893,10 @@
   background: #e5f2e6;
   color: #2d6339;
 }
+.bf-review-status-example {
+  background: #e9edf2;
+  color: #43556b;
+}
 .bf-review-status-rejected,
 .bf-review-status-expired {
   background: #f9e7e3;

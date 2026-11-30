@@ -724,6 +724,100 @@ export type Database = {
           },
         ];
       };
+      professional_credentials: {
+        Row: {
+          created_at: string;
+          credential_kind: string;
+          id: string;
+          is_public: boolean;
+          issued_on: string | null;
+          issuer: string;
+          professional_id: string;
+          qualification_code: string | null;
+          qualification_scope_code: string | null;
+          review_note: string | null;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          status: string;
+          territory_code: string;
+          title: string;
+          transition_activity_start_date: string | null;
+          updated_at: string;
+          valid_until: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          credential_kind: string;
+          id?: string;
+          is_public?: boolean;
+          issued_on?: string | null;
+          issuer: string;
+          professional_id: string;
+          qualification_code?: string | null;
+          qualification_scope_code?: string | null;
+          review_note?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          status?: string;
+          territory_code: string;
+          title: string;
+          transition_activity_start_date?: string | null;
+          updated_at?: string;
+          valid_until?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          credential_kind?: string;
+          id?: string;
+          is_public?: boolean;
+          issued_on?: string | null;
+          issuer?: string;
+          professional_id?: string;
+          qualification_code?: string | null;
+          qualification_scope_code?: string | null;
+          review_note?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          status?: string;
+          territory_code?: string;
+          title?: string;
+          transition_activity_start_date?: string | null;
+          updated_at?: string;
+          valid_until?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "professional_credentials_professional_id_fkey";
+            columns: ["professional_id"];
+            isOneToOne: false;
+            referencedRelation: "professionals";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "professional_credentials_reviewed_by_fkey";
+            columns: ["reviewed_by"];
+            isOneToOne: false;
+            referencedRelation: "actors";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "professional_credentials_territory_code_qualification_scop_fkey";
+            columns: [
+              "territory_code",
+              "qualification_scope_code",
+              "qualification_code",
+            ];
+            isOneToOne: false;
+            referencedRelation: "professional_qualification_rules";
+            referencedColumns: [
+              "territory_code",
+              "qualification_scope_code",
+              "qualification_code",
+            ];
+          },
+        ];
+      };
       professional_hours: {
         Row: {
           closes_at: string;
@@ -757,81 +851,6 @@ export type Database = {
           },
         ];
       };
-      professional_credentials: {
-        Row: {
-          created_at: string;
-          credential_kind: string;
-          id: string;
-          is_public: boolean;
-          issued_on: string | null;
-          issuer: string;
-          professional_id: string;
-          qualification_code: string | null;
-          qualification_scope_code: string | null;
-          review_note: string | null;
-          reviewed_at: string | null;
-          reviewed_by: string | null;
-          status: string;
-          territory_code: string;
-          title: string;
-          updated_at: string;
-          valid_until: string | null;
-        };
-        Insert: {
-          created_at?: string;
-          credential_kind: string;
-          id?: string;
-          is_public?: boolean;
-          issued_on?: string | null;
-          issuer: string;
-          professional_id: string;
-          qualification_code?: string | null;
-          qualification_scope_code?: string | null;
-          review_note?: string | null;
-          reviewed_at?: string | null;
-          reviewed_by?: string | null;
-          status?: string;
-          territory_code: string;
-          title: string;
-          updated_at?: string;
-          valid_until?: string | null;
-        };
-        Update: {
-          created_at?: string;
-          credential_kind?: string;
-          id?: string;
-          is_public?: boolean;
-          issued_on?: string | null;
-          issuer?: string;
-          professional_id?: string;
-          qualification_code?: string | null;
-          qualification_scope_code?: string | null;
-          review_note?: string | null;
-          reviewed_at?: string | null;
-          reviewed_by?: string | null;
-          status?: string;
-          territory_code?: string;
-          title?: string;
-          updated_at?: string;
-          valid_until?: string | null;
-        };
-        Relationships: [
-          {
-            foreignKeyName: "professional_credentials_professional_id_fkey";
-            columns: ["professional_id"];
-            isOneToOne: false;
-            referencedRelation: "professionals";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "professional_credentials_reviewed_by_fkey";
-            columns: ["reviewed_by"];
-            isOneToOne: false;
-            referencedRelation: "actors";
-            referencedColumns: ["id"];
-          },
-        ];
-      };
       professional_legal_compliance: {
         Row: {
           census_reference: string | null;
@@ -859,6 +878,7 @@ export type Database = {
           updated_at: string;
           works_with_minors: boolean;
         };
+        ComputedFields: never;
         Insert: {
           census_reference?: string | null;
           created_at?: string;
@@ -912,13 +932,6 @@ export type Database = {
           works_with_minors?: boolean;
         };
         Relationships: [
-          {
-            foreignKeyName: "professional_legal_compliance_professional_id_fkey";
-            columns: ["professional_id"];
-            isOneToOne: false;
-            referencedRelation: "professionals";
-            referencedColumns: ["id"];
-          },
           {
             foreignKeyName: "professional_legal_compliance_declaration_reviewed_by_fkey";
             columns: ["declaration_reviewed_by"];
@@ -940,113 +953,14 @@ export type Database = {
             referencedRelation: "actors";
             referencedColumns: ["id"];
           },
-        ];
-      };
-      professional_private_documents: {
-        Row: {
-          compliance_id: string | null;
-          content: string;
-          content_type: string;
-          created_at: string;
-          credential_id: string | null;
-          document_kind: string;
-          id: string;
-          original_filename: string;
-          professional_id: string;
-          sha256: string;
-        };
-        Insert: {
-          compliance_id?: string | null;
-          content: string;
-          content_type: string;
-          created_at?: string;
-          credential_id?: string | null;
-          document_kind: string;
-          id?: string;
-          original_filename: string;
-          professional_id: string;
-          sha256: string;
-        };
-        Update: {
-          compliance_id?: string | null;
-          content?: string;
-          content_type?: string;
-          created_at?: string;
-          credential_id?: string | null;
-          document_kind?: string;
-          id?: string;
-          original_filename?: string;
-          professional_id?: string;
-          sha256?: string;
-        };
-        Relationships: [
           {
-            foreignKeyName: "professional_private_documents_professional_id_fkey";
+            foreignKeyName: "professional_legal_compliance_professional_id_fkey";
             columns: ["professional_id"];
             isOneToOne: false;
             referencedRelation: "professionals";
             referencedColumns: ["id"];
           },
-          {
-            foreignKeyName: "professional_private_documents_credential_id_fkey";
-            columns: ["credential_id"];
-            isOneToOne: false;
-            referencedRelation: "professional_credentials";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "professional_private_documents_compliance_id_fkey";
-            columns: ["compliance_id"];
-            isOneToOne: false;
-            referencedRelation: "professional_legal_compliance";
-            referencedColumns: ["id"];
-          },
         ];
-      };
-      professional_qualification_rules: {
-        Row: {
-          acceptance_deadline: string | null;
-          is_active: boolean;
-          legal_reference: string;
-          legal_source_url: string;
-          profession_code: string;
-          profession_name: string;
-          qualification_code: string;
-          qualification_name: string;
-          qualification_scope_code: string;
-          requires_professional_insurance: boolean;
-          requires_responsible_declaration: boolean;
-          territory_code: string;
-        };
-        Insert: {
-          acceptance_deadline?: string | null;
-          is_active?: boolean;
-          legal_reference: string;
-          legal_source_url: string;
-          profession_code: string;
-          profession_name: string;
-          qualification_code: string;
-          qualification_name: string;
-          qualification_scope_code: string;
-          requires_professional_insurance?: boolean;
-          requires_responsible_declaration?: boolean;
-          territory_code: string;
-        };
-        Update: {
-          acceptance_deadline?: string | null;
-          is_active?: boolean;
-          legal_reference?: string;
-          legal_source_url?: string;
-          profession_code?: string;
-          profession_name?: string;
-          qualification_code?: string;
-          qualification_name?: string;
-          qualification_scope_code?: string;
-          requires_professional_insurance?: boolean;
-          requires_responsible_declaration?: boolean;
-          territory_code?: string;
-        };
-        Relationships: [];
       };
       professional_preferences: {
         Row: {
@@ -1093,6 +1007,114 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      professional_private_documents: {
+        Row: {
+          compliance_id: string | null;
+          content: string;
+          content_type: string;
+          created_at: string;
+          credential_id: string | null;
+          document_kind: string;
+          id: string;
+          original_filename: string;
+          professional_id: string;
+          sha256: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          compliance_id?: string | null;
+          content: string;
+          content_type: string;
+          created_at?: string;
+          credential_id?: string | null;
+          document_kind: string;
+          id?: string;
+          original_filename: string;
+          professional_id: string;
+          sha256: string;
+        };
+        Update: {
+          compliance_id?: string | null;
+          content?: string;
+          content_type?: string;
+          created_at?: string;
+          credential_id?: string | null;
+          document_kind?: string;
+          id?: string;
+          original_filename?: string;
+          professional_id?: string;
+          sha256?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "professional_private_documents_compliance_id_fkey";
+            columns: ["compliance_id"];
+            isOneToOne: false;
+            referencedRelation: "professional_legal_compliance";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "professional_private_documents_credential_id_fkey";
+            columns: ["credential_id"];
+            isOneToOne: false;
+            referencedRelation: "professional_credentials";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "professional_private_documents_professional_id_fkey";
+            columns: ["professional_id"];
+            isOneToOne: false;
+            referencedRelation: "professionals";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      professional_qualification_rules: {
+        Row: {
+          acceptance_deadline: string | null;
+          is_active: boolean;
+          legal_reference: string;
+          legal_source_url: string;
+          profession_code: string;
+          profession_name: string;
+          qualification_code: string;
+          qualification_name: string;
+          qualification_scope_code: string;
+          requires_professional_insurance: boolean;
+          requires_responsible_declaration: boolean;
+          territory_code: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          acceptance_deadline?: string | null;
+          is_active?: boolean;
+          legal_reference: string;
+          legal_source_url: string;
+          profession_code: string;
+          profession_name: string;
+          qualification_code: string;
+          qualification_name: string;
+          qualification_scope_code: string;
+          requires_professional_insurance?: boolean;
+          requires_responsible_declaration?: boolean;
+          territory_code: string;
+        };
+        Update: {
+          acceptance_deadline?: string | null;
+          is_active?: boolean;
+          legal_reference?: string;
+          legal_source_url?: string;
+          profession_code?: string;
+          profession_name?: string;
+          qualification_code?: string;
+          qualification_name?: string;
+          qualification_scope_code?: string;
+          requires_professional_insurance?: boolean;
+          requires_responsible_declaration?: boolean;
+          territory_code?: string;
+        };
+        Relationships: [];
       };
       professionals: {
         Row: {

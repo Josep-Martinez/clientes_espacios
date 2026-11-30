@@ -198,8 +198,10 @@ export interface ProfessionalCredential {
   title: string;
   issuer: string;
   issuedOn: string | null;
+  transitionActivityStartDate: string | null;
   validUntil: string | null;
   status: "pending" | "verified" | "rejected" | "expired";
+  isSample?: boolean;
   isPublic: boolean;
   reviewNote: string | null;
   reviewedAt: string | null;
@@ -214,14 +216,16 @@ export interface ProfessionalCompliance {
   professionCode: string;
   professionName: string;
   requiresResponsibleDeclaration: boolean;
-  declarationStatus: "missing" | "pending" | "verified" | "rejected";
+  declarationStatus:
+    "missing" | "pending" | "verified" | "rejected" | "example";
   declarationDate: string | null;
   censusReference: string | null;
   declarationReviewNote: string | null;
   declarationDocumentUploaded: boolean;
   declarationDocumentId: string | null;
   requiresProfessionalInsurance: boolean;
-  insuranceStatus: "missing" | "pending" | "verified" | "rejected" | "expired";
+  insuranceStatus:
+    "missing" | "pending" | "verified" | "rejected" | "expired" | "example";
   insuranceCoverageKind: string | null;
   insuranceValidUntil: string | null;
   insuranceReviewNote: string | null;

@@ -717,6 +717,12 @@ export function createApp(pool: Pool, config: ServerConfig): FastifyInstance {
                 { type: "null" },
               ],
             },
+            transitionActivityStartDate: {
+              anyOf: [
+                { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
+                { type: "null" },
+              ],
+            },
             validUntil: {
               anyOf: [
                 { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" },
@@ -741,6 +747,7 @@ export function createApp(pool: Pool, config: ServerConfig): FastifyInstance {
           title?: string;
           issuer: string;
           issuedOn?: string | null;
+          transitionActivityStartDate?: string | null;
           validUntil?: string | null;
           isPublic: boolean;
         },

@@ -13,6 +13,7 @@ function label(status: unknown): string {
     verified: "Revisada",
     rejected: "Rechazada",
     expired: "Caducada",
+    example: "Revisión de ejemplo",
     missing: "Falta documentación",
   };
   return values[String(status)] ?? String(status ?? "");
@@ -168,6 +169,13 @@ export function CredentialReviewView({
                       ? ` · Válida hasta ${credential.validUntil}`
                       : ""}
                   </small>
+                  {credential.transitionActivityStartDate && (
+                    <small>
+                      Inicio de ejercicio declarado:{" "}
+                      {credential.transitionActivityStartDate}. Comprueba que el
+                      justificante acredita esta fecha.
+                    </small>
+                  )}
                 </div>
                 <span className="bf-review-status bf-review-status-pending">
                   {label(credential.status)}
