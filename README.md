@@ -36,11 +36,13 @@ Si ya tienes una instancia local con datos, **no ejecutes `db reset`**. Arranca 
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm local:start
-pnpm exec supabase db reset --local
-pnpm local:env
+pnpm db:start
+pnpm db:reset
+pnpm db:types
 pnpm dev
 ```
+
+Estos scripts envuelven los comandos locales del proyecto: `pnpm db:start` equivale a `pnpm local:start`, `pnpm db:reset` ejecuta `pnpm exec supabase db reset --local` seguido de `pnpm local:env`, `pnpm db:types` equivale a `pnpm supabase:types` (con `pnpm db:types:check` / `pnpm supabase:types:check` para verificar) y `pnpm db:stop` detiene la pila local.
 
 Si Supabase ya estaba iniciado antes de habilitar Auth y Mailpit, reinicia los servicios para que carguen la configuración nueva sin reconstruir los datos:
 
@@ -66,7 +68,7 @@ El proyecto local tiene el identificador `bookfit-v1-local`. `pnpm local:start` 
 Abre una terminal en la carpeta raíz. Primero inicia o reanuda Supabase local:
 
 ```bash
-pnpm local:start
+pnpm db:start
 ```
 
 No borra ni reinicia la base; conserva reservas, perfiles y datos locales. Si la base ya está activa, el comando la reutiliza. Luego, en esa misma terminal o en otra terminal abierta en la raíz del proyecto, inicia BookFit:
@@ -78,7 +80,7 @@ pnpm dev
 Mantén esa terminal abierta mientras uses la aplicación. Detén la aplicación con `Ctrl+C`. Supabase puede quedarse en ejecución. Para parar también la base sin borrar sus datos, abre otra terminal en la raíz y ejecuta:
 
 ```bash
-pnpm exec supabase stop
+pnpm db:stop
 ```
 
 La próxima vez, vuelve a ejecutar `pnpm local:start` y `pnpm dev`. No hace falta reinstalar dependencias, volver a ejecutar `db reset` ni regenerar `.env.local` en el uso diario.
@@ -118,18 +120,17 @@ pnpm exec supabase migration up --local
 Para reconstruir una base local descartable desde cero y volver a cargar los datos de ejemplo:
 
 ```bash
-pnpm exec supabase db reset --local
-pnpm local:env
+pnpm db:reset
 ```
 
-**`db reset` elimina todos los datos locales**, incluidas reservas y cambios hechos desde la interfaz, y recrea los roles SQL. Antes de ejecutarlo en una instancia existente, haz una copia o confirma que los datos son descartables. Para aplicar migraciones sin reconstruir la base usa `pnpm exec supabase migration up --local`. Después del reset vuelve a ejecutar `pnpm local:env` antes de iniciar la API. Reiniciar solo `pnpm dev` no borra datos.
+Equivale a `pnpm exec supabase db reset --local && pnpm local:env`. **`db reset` elimina todos los datos locales**, incluidas reservas y cambios hechos desde la interfaz, y recrea los roles SQL. Antes de ejecutarlo en una instancia existente, haz una copia o confirma que los datos son descartables. Para aplicar migraciones sin reconstruir la base usa `pnpm exec supabase migration up --local`. Después de un reset manual vuelve a ejecutar `pnpm local:env` antes de iniciar la API (`pnpm db:reset` ya lo hace automáticamente). Reiniciar solo `pnpm dev` no borra datos.
 
 ## Comprobaciones
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm supabase:types
-pnpm supabase:types:check
+pnpm db:types
+pnpm db:types:check
 pnpm quality:check
 ```
 

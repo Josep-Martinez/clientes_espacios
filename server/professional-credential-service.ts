@@ -492,9 +492,7 @@ export async function createProfessionalCredential(
          FROM bookfit.professional_credentials WHERE professional_id=$1`,
       [professionalId],
     );
-    assertProfessionalCredentialLimit(
-      Number(count.rows[0].credential_count),
-    );
+    assertProfessionalCredentialLimit(Number(count.rows[0].credential_count));
     const result = await client.query<{ id: string }>(
       `INSERT INTO bookfit.professional_credentials (
          professional_id,credential_kind,territory_code,qualification_scope_code,
