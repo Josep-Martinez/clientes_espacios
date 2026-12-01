@@ -65,7 +65,6 @@ describe("BuqFit local date and time invariants", () => {
       host: "127.0.0.1",
       port: 3001,
       databaseUrl,
-
       devProfiles: true,
       paymentMode: "fake",
       sessionTtlHours: 168,
