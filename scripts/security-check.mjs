@@ -14,15 +14,34 @@ if (audit.error || audit.status !== 0) {
   process.exit(audit.status ?? 1);
 }
 
-const secretScan = spawnSync(pnpm, ["exec", "secretlint", "."], {
+const trackedFiles = spawnSync("git", ["ls-files", "-z"], {
+  cwd: process.cwd(),
+  encoding: "utf8",
+  maxBuffer: 10 * 1024 * 1024,
+});
+if (trackedFiles.error || trackedFiles.status !== 0) {
+  process.stderr.write(
+    "No se pudo identificar los archivos versionados para analizar secretos.\n",
+  );
+  process.exit(trackedFiles.status ?? 1);
+}
+
+const secretLintTargets = trackedFiles.stdout
+  .split("\0")
+  .filter((path) => path.length > 0);
+const secretScan = spawnSync(
+  pnpm,
+  ["exec", "secretlint", ...secretLintTargets],
+  {
   cwd: process.cwd(),
   encoding: "utf8",
   shell: isWindows,
   maxBuffer: 10 * 1024 * 1024,
-});
+  },
+);
 if (secretScan.error || secretScan.status !== 0) {
   process.stderr.write(
-    "El análisis de secretos detectó una posible credencial o no pudo completarse. Revisa los archivos con `pnpm exec secretlint .`; este job oculta el contenido coincidente.\n",
+    "El análisis de secretos detectó una posible credencial en archivos versionados o no pudo completarse. Este job oculta el contenido coincidente.\n",
   );
   process.exit(secretScan.status ?? 1);
 }

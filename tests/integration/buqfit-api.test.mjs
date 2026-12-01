@@ -408,7 +408,7 @@ test(
         const credentialsWithoutEvidence = catalogWithoutEvidence
           .json()
           .data.professionals.find(
-            (item) => item.id === ids.professional,
+            (item) => item.id === ids.professionalCatalogId,
           ).credentials;
         assert.equal(
           credentialsWithoutEvidence.some(
@@ -1438,7 +1438,9 @@ test(
         const publicCatalog = await appRequest("GET", "/api/catalog");
         const publicProfessional = publicCatalog
           .json()
-          .data.professionals.find((item) => item.id === ids.professionalCatalogId);
+          .data.professionals.find(
+            (item) => item.id === ids.professionalCatalogId,
+          );
         assert.equal(
           publicProfessional.profileImageUrl?.startsWith("/api/"),
           true,
