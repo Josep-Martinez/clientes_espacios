@@ -20,8 +20,11 @@ try {
   process.exitCode = 1;
 }
 
+let shuttingDown = false;
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     await app.close();
     await pool.end();
     process.exit(0);

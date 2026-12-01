@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:web": "vite --host 127.0.0.1",
-    "dev:api": "tsx watch server/index.ts",
+    "dev:api": "tsx watch --include .env.local server/index.ts",
     "start:api": "tsx server/index.ts",
     "local:start": "node scripts/start-local-supabase.mjs",
     "local:env": "node scripts/write-local-env.mjs",
