@@ -22,6 +22,7 @@ const ids = {
   client: "10000000-0000-4000-8000-000000000001",
   clientWithSeedBookings: "10000000-0000-4000-8000-000000000002",
   professional: "10000000-0000-4000-8000-000000000003",
+  professionalCatalogId: ids.professionalCatalogId,
   dualRole: "10000000-0000-4000-8000-000000000005",
   manager: "10000000-0000-4000-8000-000000000010",
   reviewer: "10000000-0000-4000-8000-000000000011",
@@ -1437,7 +1438,7 @@ test(
         const publicCatalog = await appRequest("GET", "/api/catalog");
         const publicProfessional = publicCatalog
           .json()
-          .data.professionals.find((item) => item.id === ids.professional);
+          .data.professionals.find((item) => item.id === ids.professionalCatalogId);
         assert.equal(
           publicProfessional.profileImageUrl?.startsWith("/api/"),
           true,

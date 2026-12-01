@@ -1,7 +1,7 @@
 -- Run after the local migration and seed reset; all fixture writes are rolled back.
 BEGIN;
 
-SELECT plan(50);
+SELECT plan(51);
 
 SELECT ok(to_regnamespace('buqfit') IS NOT NULL, 'BuqFit schema exists');
 SELECT ok(to_regclass('buqfit.actors') IS NOT NULL, 'actors table exists');

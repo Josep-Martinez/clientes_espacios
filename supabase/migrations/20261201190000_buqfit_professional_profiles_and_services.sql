@@ -56,6 +56,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON buqfit.professional_spaces TO buqfit_run
 GRANT SELECT, INSERT ON buqfit.professional_reviews TO buqfit_runtime;
 GRANT UPDATE (headline,bio,specialties,client_groups,intro_video_url,rating,review_count)
   ON buqfit.professionals TO buqfit_runtime;
+GRANT UPDATE (years_experience,languages)
+  ON buqfit.professionals TO buqfit_runtime;
 GRANT INSERT (
   professional_id,slug,name,category,description,service_format,duration_minutes,
   price_cents,modalities,required_equipment,group_capacity,class_activity,
