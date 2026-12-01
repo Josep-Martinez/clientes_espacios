@@ -51,10 +51,11 @@ if (containerIds.length === 0) {
   process.exit(0);
 }
 
-const removed = spawnSync("docker", ["container", "rm", ...containerIds], {
-  cwd: projectRoot,
-  stdio: "inherit",
-});
+const removed = spawnSync(
+  "docker",
+  ["container", "rm", "--force", ...containerIds],
+  { cwd: projectRoot, stdio: "inherit" },
+);
 
 if (removed.error || removed.status !== 0) {
   if (removed.error) {
