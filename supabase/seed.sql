@@ -386,10 +386,14 @@ VALUES ('70000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-00000000
 
 INSERT INTO buqfit.booking_occurrences
 (id,order_id,service_date,starts_at,ends_at,status,location_id,x_service_cents,z_service_commission_cents,y_space_cents,w_space_commission_cents)
-VALUES ('71000000-0000-4000-8000-000000000006','70000000-0000-4000-8000-000000000006',current_date+4,
-        ((current_date+4)+time '17:00') AT TIME ZONE 'Europe/Madrid',
-        ((current_date+4)+time '17:45') AT TIME ZONE 'Europe/Madrid','confirmed',
-        '20000000-0000-4000-8000-000000000008',4200,420,0,0);
+WITH slot AS (
+  SELECT (now() AT TIME ZONE 'Europe/Madrid')::date + 4 AS service_date
+)
+SELECT '71000000-0000-4000-8000-000000000006','70000000-0000-4000-8000-000000000006',service_date,
+       (service_date + time '17:00') AT TIME ZONE 'Europe/Madrid',
+       (service_date + time '17:45') AT TIME ZONE 'Europe/Madrid','confirmed',
+       '20000000-0000-4000-8000-000000000008',4200,420,0,0
+FROM slot;
 
 INSERT INTO buqfit.resource_allocations
 (resource_kind,resource_id,location_id,service_date,starts_at,ends_at,order_id,status)

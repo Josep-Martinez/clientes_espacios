@@ -166,6 +166,31 @@ async function findConflictFreeShift(client, baseShiftDays) {
           AND tstzrange(e.target_starts_at, e.target_ends_at, '[)') &&
               tstzrange(block.starts_at, block.ends_at, '[)')
          WHERE e.shift_days = shifts.shift_days
+       ) OR EXISTS (
+         SELECT 1
+         FROM shifted_events e
+         WHERE e.shift_days = shifts.shift_days
+           AND NOT EXISTS (
+             SELECT 1
+             FROM buqfit.professional_hours hours
+             WHERE hours.professional_id = e.professional_id
+               AND hours.weekday = EXTRACT(DOW FROM e.target_date)::integer
+               AND (e.target_starts_at AT TIME ZONE 'Europe/Madrid')::time >= hours.opens_at
+               AND (e.target_ends_at AT TIME ZONE 'Europe/Madrid')::time <= hours.closes_at
+           )
+       ) OR EXISTS (
+         SELECT 1
+         FROM shifted_events e
+         WHERE e.shift_days = shifts.shift_days
+           AND e.space_id IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1
+             FROM buqfit.space_opening_hours hours
+             WHERE hours.space_id = e.space_id
+               AND hours.weekday = EXTRACT(DOW FROM e.target_date)::integer
+               AND (e.target_starts_at AT TIME ZONE 'Europe/Madrid')::time >= hours.opens_at
+               AND (e.target_ends_at AT TIME ZONE 'Europe/Madrid')::time <= hours.closes_at
+           )
        )
      )
      SELECT shift_days
@@ -294,7 +319,7 @@ async function findOnlineAppointmentSlots(client) {
                tstzrange(block.starts_at, block.ends_at, '[)')
        )
      ORDER BY c.service_date, c.start_time
-     LIMIT 32`,
+     LIMIT 360`,
     [ONLINE_PROFESSIONAL_ID],
   );
   return result.rows;
@@ -309,6 +334,7 @@ async function addOnlineDemoAppointment(client) {
        JOIN buqfit.actors a ON a.id = p.actor_id
        JOIN buqfit.services s ON s.id = $2::uuid AND s.professional_id = p.id
        WHERE p.id = $3::uuid AND a.is_demo
+         AND s.modalities @> ARRAY['online']::text[]
      ) AND EXISTS (
        SELECT 1 FROM buqfit.locations WHERE id = $4::uuid AND is_online
      ) AS ready`,
