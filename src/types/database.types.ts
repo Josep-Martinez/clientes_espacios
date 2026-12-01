@@ -962,6 +962,48 @@ export type Database = {
           },
         ];
       };
+      professional_media: {
+        Row: {
+          content: string;
+          content_type: string;
+          created_at: string;
+          file_name: string;
+          id: string;
+          media_kind: string;
+          position: number;
+          professional_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          content: string;
+          content_type: string;
+          created_at?: string;
+          file_name: string;
+          id?: string;
+          media_kind: string;
+          position?: number;
+          professional_id: string;
+        };
+        Update: {
+          content?: string;
+          content_type?: string;
+          created_at?: string;
+          file_name?: string;
+          id?: string;
+          media_kind?: string;
+          position?: number;
+          professional_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "professional_media_professional_id_fkey";
+            columns: ["professional_id"];
+            isOneToOne: false;
+            referencedRelation: "professionals";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       professional_preferences: {
         Row: {
           base_location_id: string;
@@ -1116,19 +1158,109 @@ export type Database = {
         };
         Relationships: [];
       };
+      professional_reviews: {
+        Row: {
+          body: string;
+          booking_occurrence_id: string;
+          client_actor_id: string;
+          created_at: string;
+          id: string;
+          professional_id: string;
+          rating: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          booking_occurrence_id: string;
+          client_actor_id: string;
+          created_at?: string;
+          id?: string;
+          professional_id: string;
+          rating: number;
+        };
+        Update: {
+          body?: string;
+          booking_occurrence_id?: string;
+          client_actor_id?: string;
+          created_at?: string;
+          id?: string;
+          professional_id?: string;
+          rating?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "professional_reviews_booking_occurrence_id_fkey";
+            columns: ["booking_occurrence_id"];
+            isOneToOne: true;
+            referencedRelation: "booking_occurrences";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "professional_reviews_client_actor_id_fkey";
+            columns: ["client_actor_id"];
+            isOneToOne: false;
+            referencedRelation: "actors";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "professional_reviews_professional_id_fkey";
+            columns: ["professional_id"];
+            isOneToOne: false;
+            referencedRelation: "professionals";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      professional_spaces: {
+        Row: {
+          declared_at: string;
+          professional_id: string;
+          space_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          declared_at?: string;
+          professional_id: string;
+          space_id: string;
+        };
+        Update: {
+          declared_at?: string;
+          professional_id?: string;
+          space_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "professional_spaces_professional_id_fkey";
+            columns: ["professional_id"];
+            isOneToOne: false;
+            referencedRelation: "professionals";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "professional_spaces_space_id_fkey";
+            columns: ["space_id"];
+            isOneToOne: false;
+            referencedRelation: "spaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       professionals: {
         Row: {
           actor_id: string;
           bio: string;
           categories: string[];
+          client_groups: string[];
           headline: string;
           id: string;
+          intro_video_url: string | null;
           languages: string[];
           public_location_id: string;
           public_zone: string;
           rating: number;
           review_count: number;
           slug: string;
+          specialties: string[];
           years_experience: number | null;
         };
         ComputedFields: never;
@@ -1136,28 +1268,34 @@ export type Database = {
           actor_id: string;
           bio: string;
           categories?: string[];
+          client_groups?: string[];
           headline: string;
           id?: string;
+          intro_video_url?: string | null;
           languages?: string[];
           public_location_id: string;
           public_zone: string;
           rating: number;
           review_count?: number;
           slug: string;
+          specialties?: string[];
           years_experience?: number | null;
         };
         Update: {
           actor_id?: string;
           bio?: string;
           categories?: string[];
+          client_groups?: string[];
           headline?: string;
           id?: string;
+          intro_video_url?: string | null;
           languages?: string[];
           public_location_id?: string;
           public_zone?: string;
           rating?: number;
           review_count?: number;
           slug?: string;
+          specialties?: string[];
           years_experience?: number | null;
         };
         Relationships: [
@@ -1310,6 +1448,7 @@ export type Database = {
       };
       services: {
         Row: {
+          cancellation_notice_hours: number;
           category: string;
           class_activity: string | null;
           description: string;
@@ -1318,11 +1457,13 @@ export type Database = {
           id: string;
           modalities: string[];
           name: string;
+          preparation_notes: string;
           price_cents: number;
           professional_id: string;
           qualification_required: boolean;
           qualification_scope_code: string | null;
           required_equipment: string[];
+          reschedule_notice_hours: number;
           serves_minors: boolean;
           service_format: string;
           slug: string;
@@ -1330,6 +1471,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          cancellation_notice_hours?: number;
           category: string;
           class_activity?: string | null;
           description: string;
@@ -1338,17 +1480,20 @@ export type Database = {
           id?: string;
           modalities: string[];
           name: string;
+          preparation_notes?: string;
           price_cents: number;
           professional_id: string;
           qualification_required?: boolean;
           qualification_scope_code?: string | null;
           required_equipment?: string[];
+          reschedule_notice_hours?: number;
           serves_minors?: boolean;
           service_format: string;
           slug: string;
           territory_code?: string;
         };
         Update: {
+          cancellation_notice_hours?: number;
           category?: string;
           class_activity?: string | null;
           description?: string;
@@ -1357,11 +1502,13 @@ export type Database = {
           id?: string;
           modalities?: string[];
           name?: string;
+          preparation_notes?: string;
           price_cents?: number;
           professional_id?: string;
           qualification_required?: boolean;
           qualification_scope_code?: string | null;
           required_equipment?: string[];
+          reschedule_notice_hours?: number;
           serves_minors?: boolean;
           service_format?: string;
           slug?: string;

@@ -51,11 +51,15 @@ export async function getAgenda(
     seats: number;
     total_cents: number;
     occurrence_total_cents: number;
+    order_status: string;
+    has_review: boolean;
   }>(
     `SELECT b.id AS occurrence_id,o.id AS order_id,b.service_date::text AS service_date,b.starts_at,b.ends_at,b.status,
             ca.id AS client_id,ca.display_name AS client_name,p.id AS professional_id,pa.display_name AS professional_name,
             s.id AS service_id,s.name AS service_name,sp.id AS space_id,sp.name AS space_name,o.mode,o.seats,o.total_cents,
-            (b.x_service_cents+b.z_service_commission_cents+b.y_space_cents+b.w_space_commission_cents) AS occurrence_total_cents
+            (b.x_service_cents+b.z_service_commission_cents+b.y_space_cents+b.w_space_commission_cents) AS occurrence_total_cents,
+            o.status AS order_status,
+            EXISTS(SELECT 1 FROM buqfit.professional_reviews r WHERE r.booking_occurrence_id=b.id) AS has_review
        FROM buqfit.booking_occurrences b JOIN buqfit.orders o ON o.id=b.order_id
        JOIN buqfit.actors ca ON ca.id=o.client_actor_id
        JOIN buqfit.professionals p ON p.id=o.professional_id JOIN buqfit.actors pa ON pa.id=p.actor_id
@@ -105,6 +109,13 @@ export async function getAgenda(
     seats: row.seats,
     totalCents: row.total_cents,
     occurrenceTotalCents: row.occurrence_total_cents,
+    hasReview: row.has_review,
+    canReview:
+      actor.roles.includes("client") &&
+      row.order_status === "paid" &&
+      row.status === "confirmed" &&
+      row.ends_at.getTime() < Date.now() &&
+      !row.has_review,
   }));
 }
 

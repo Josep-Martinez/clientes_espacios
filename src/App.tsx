@@ -26,6 +26,8 @@ import type { CalendarDateRange } from "./domain/calendar.ts";
 import { AgendaView } from "./views/AgendaView.tsx";
 import { HowItWorksView } from "./views/HowItWorksView.tsx";
 import { ProfessionalCredentialsPanel } from "./views/ProfessionalCredentialsPanel.tsx";
+import { ProfessionalProfileEditor } from "./views/ProfessionalProfileEditor.tsx";
+import { ProfessionalServicesPanel } from "./views/ProfessionalServicesPanel.tsx";
 import { CredentialReviewView } from "./views/CredentialReviewView.tsx";
 
 type Page =
@@ -108,6 +110,28 @@ function money(cents: number): string {
     style: "currency",
     currency: "EUR",
   });
+}
+
+function professionalTagLabel(value: string): string {
+  const english = document.documentElement.lang.toLowerCase().startsWith("en");
+  const labels: Record<string, [string, string]> = {
+    strength: ["Fuerza", "Strength"],
+    hypertrophy: ["Hipertrofia", "Hypertrophy"],
+    conditioning: ["Acondicionamiento", "Conditioning"],
+    mobility: ["Movilidad", "Mobility"],
+    sports_performance: ["Rendimiento deportivo", "Sports performance"],
+    running: ["Running", "Running"],
+    beginners: ["Personas que empiezan", "Beginners"],
+    returning_to_exercise: [
+      "Personas que retoman el ejercicio",
+      "Returning to exercise",
+    ],
+    older_adults: ["Personas mayores", "Older adults"],
+    recreational_athletes: ["Deportistas recreativos", "Recreational athletes"],
+    competitive_athletes: ["Deportistas de competición", "Competitive athletes"],
+  };
+  const pair = labels[value];
+  return pair ? pair[english ? 1 : 0] : value;
 }
 
 function initials(name: string | null | undefined): string {
@@ -528,6 +552,7 @@ export default function App() {
                 actor={actor}
                 catalog={catalog}
                 onFeedback={setFeedback}
+                onCatalogRefresh={refreshCatalog}
               />
             )}
             {page === "spaces" && actor && (
@@ -1463,6 +1488,13 @@ function ExplorePage({
                   <div className="bf-service-art">
                     <span>{String(index + 1).padStart(2, "0")}</span>
                     <i aria-hidden="true" />
+                    {professional?.profileImageUrl && (
+                      <img
+                        alt=""
+                        className="bf-service-professional-photo"
+                        src={professional.profileImageUrl}
+                      />
+                    )}
                   </div>
                   <div className="bf-service-body">
                     <div className="bf-service-meta">
@@ -1488,6 +1520,65 @@ function ExplorePage({
                         </span>
                         {professional.trainingApproach && (
                           <p>{professional.trainingApproach}</p>
+                        )}
+                        {professional.specialties.length > 0 && (
+                          <p>
+                            <strong>
+                              {document.documentElement.lang.startsWith("en")
+                                ? "Specialties: "
+                                : "Especialidades: "}
+                            </strong>
+                            {professional.specialties
+                              .map(professionalTagLabel)
+                              .join(" · ")}
+                          </p>
+                        )}
+                        {professional.clientGroups.length > 0 && (
+                          <p>
+                            <strong>
+                              {document.documentElement.lang.startsWith("en")
+                                ? "Works with: "
+                                : "Acompaña a: "}
+                            </strong>
+                            {professional.clientGroups
+                              .map(professionalTagLabel)
+                              .join(" · ")}
+                          </p>
+                        )}
+                        {professional.spaces.length > 0 && (
+                          <p>
+                            <strong>
+                              {document.documentElement.lang.startsWith("en")
+                                ? "Gym links declared by the trainer: "
+                                : "Gimnasios declarados por el profesional: "}
+                            </strong>
+                            {professional.spaces
+                              .map((space) => `${space.name} · ${space.locationName}`)
+                              .join("; ")}
+                          </p>
+                        )}
+                        {professional.introVideoUrl && (
+                          <a
+                            className="bf-profile-video-link"
+                            href={professional.introVideoUrl}
+                            rel="noreferrer"
+                            target="_blank"
+                          >
+                            {document.documentElement.lang.startsWith("en")
+                              ? "Watch introduction"
+                              : "Ver presentación"}
+                          </a>
+                        )}
+                        {professional.gallery.length > 0 && (
+                          <div className="bf-service-gallery" aria-label={
+                            document.documentElement.lang.startsWith("en")
+                              ? "Trainer gallery"
+                              : "Galería del profesional"
+                          }>
+                            {professional.gallery.slice(0, 3).map((photo) => (
+                              <img key={photo.id} src={photo.url} alt="" />
+                            ))}
+                          </div>
                         )}
                         {professional.credentials.map(
                           (credential, credentialIndex) => (
@@ -1518,11 +1609,36 @@ function ExplorePage({
                         )}
                       </div>
                     )}
+                    {item.preparationNotes && (
+                      <p className="bf-service-preparation">
+                        <strong>
+                          {document.documentElement.lang.startsWith("en")
+                            ? "Before the session: "
+                            : "Antes de la sesión: "}
+                        </strong>
+                        {item.preparationNotes}
+                      </p>
+                    )}
+                    <p className="bf-service-policy">
+                      {document.documentElement.lang.startsWith("en")
+                        ? `Cancel ${item.cancellationNoticeHours} h before · Request changes ${item.rescheduleNoticeHours} h before`
+                        : `Cancela con ${item.cancellationNoticeHours} h · Solicita cambios con ${item.rescheduleNoticeHours} h`}
+                    </p>
+                    {professional?.reviews[0] && (
+                      <blockquote className="bf-service-review">
+                        <p>“{professional.reviews[0].body}”</p>
+                        <cite>{professional.reviews[0].reviewerName}</cite>
+                      </blockquote>
+                    )}
                     <div className="bf-service-bottom">
                       <span>
                         {item.professionalName} · {item.durationMinutes} min
                       </span>
-                      <strong>Desde {money(item.priceCents)}</strong>
+                      <strong>
+                        {document.documentElement.lang.startsWith("en")
+                          ? `Price ${money(item.priceCents)} per session`
+                          : `${money(item.priceCents)} por sesión`}
+                      </strong>
                     </div>
                     <button
                       className="bf-text-action"
@@ -1591,10 +1707,12 @@ function ProfessionalPage({
   actor,
   catalog,
   onFeedback,
+  onCatalogRefresh,
 }: {
   actor: BuqFitActor;
   catalog: Catalog;
   onFeedback: (feedback: Feedback) => void;
+  onCatalogRefresh: () => Promise<void>;
 }) {
   const [preferences, setPreferences] =
     useState<ProfessionalPreferences | null>(null);
@@ -1824,9 +1942,17 @@ function ProfessionalPage({
           )}
         </form>
         <aside className="bf-panel bf-professional-card">
-          <span className="bf-avatar bf-avatar-lime bf-avatar-large">
-            {initials(professional?.name ?? actor.name)}
-          </span>
+          {professional?.profileImageUrl ? (
+            <img
+              alt=""
+              className="bf-professional-card-photo"
+              src={professional.profileImageUrl}
+            />
+          ) : (
+            <span className="bf-avatar bf-avatar-lime bf-avatar-large">
+              {initials(professional?.name ?? actor.name)}
+            </span>
+          )}
           <span className="bf-kicker">
             {professional?.headline ?? "Profesional"}
           </span>
@@ -1839,25 +1965,46 @@ function ProfessionalPage({
             {(professional?.categories ?? []).map((category) => (
               <span key={category}>{category}</span>
             ))}
+            {(professional?.specialties ?? []).map((specialty) => (
+              <span key={specialty}>{professionalTagLabel(specialty)}</span>
+            ))}
           </div>
+          {(professional?.clientGroups ?? []).length > 0 && (
+            <p className="bf-professional-card-audience">
+              {professional?.clientGroups
+                .map(professionalTagLabel)
+                .join(" · ")}
+            </p>
+          )}
           <div className="bf-divider" />
-          <span className="bf-kicker">SERVICIOS PUBLICADOS</span>
-          <ul className="bf-service-list">
-            {catalog.services
-              .filter((item) => item.professionalId === actor.professionalId)
-              .map((item) => (
-                <li key={item.id}>
-                  <span>{item.name}</span>
-                  <strong>{money(item.priceCents)}</strong>
-                </li>
+          {(professional?.spaces ?? []).length > 0 && (
+            <div className="bf-profile-linked-gyms">
+              <strong>{document.documentElement.lang === "en" ? "Works at" : "Entrena en"}</strong>
+              {professional?.spaces.map((space) => (
+                <span key={space.id}>{space.name} · {space.locationName}</span>
               ))}
-          </ul>
+            </div>
+          )}
+          {(professional?.reviews ?? []).slice(0, 2).map((review, index) => (
+            <blockquote className="bf-profile-review-quote" key={`${review.createdAt}:${index}`}>
+              <p>“{review.body}”</p>
+              <cite>{review.reviewerName} · {review.rating}/5</cite>
+            </blockquote>
+          ))}
           <p className="bf-privacy-note">
             La agenda privada no se enseña al público. BuqFit publica solo los
             huecos que cumplen tus horarios y el tiempo de viaje.
           </p>
         </aside>
       </div>
+      <ProfessionalProfileEditor
+        onFeedback={onFeedback}
+        onCatalogRefresh={onCatalogRefresh}
+      />
+      <ProfessionalServicesPanel
+        onFeedback={onFeedback}
+        onCatalogRefresh={onCatalogRefresh}
+      />
       <ProfessionalCredentialsPanel onFeedback={onFeedback} />
     </section>
   );

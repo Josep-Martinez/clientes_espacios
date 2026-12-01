@@ -1312,9 +1312,12 @@ export async function cancelOccurrence(input: {
       starts_at: Date;
       ends_at: Date;
       class_session_id: string | null;
+      cancellation_notice_hours: number;
     }>(
-      `SELECT b.id,b.order_id,o.client_actor_id,b.status,b.service_date,b.starts_at,b.ends_at,b.class_session_id
+      `SELECT b.id,b.order_id,o.client_actor_id,b.status,b.service_date,b.starts_at,b.ends_at,b.class_session_id,
+              s.cancellation_notice_hours
          FROM buqfit.booking_occurrences b JOIN buqfit.orders o ON o.id=b.order_id
+         JOIN buqfit.services s ON s.id=o.service_id
         WHERE b.id=$1 AND o.client_actor_id=$2 FOR UPDATE OF b,o`,
       [input.occurrenceId, input.actor.actorId],
     );
@@ -1325,11 +1328,12 @@ export async function cancelOccurrence(input: {
       return { occurrenceId: occurrence.id, status: "cancelled" };
     if (
       occurrence.status !== "confirmed" ||
-      new Date(occurrence.starts_at).getTime() <= Date.now()
+      new Date(occurrence.starts_at).getTime() - Date.now() <=
+        occurrence.cancellation_notice_hours * 60 * 60 * 1000
     ) {
       throw new ApiError(
         409,
-        "Esta reserva ya no se puede cancelar desde la demo.",
+        "Se ha cerrado el plazo de cancelación indicado para este servicio.",
         "cancellation_closed",
       );
     }

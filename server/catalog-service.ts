@@ -27,6 +27,9 @@ type ServiceRecord = Pick<
   | "required_equipment"
   | "group_capacity"
   | "class_activity"
+  | "preparation_notes"
+  | "cancellation_notice_hours"
+  | "reschedule_notice_hours"
 > & {
   professional_name: string;
   professional_headline: string;
@@ -49,6 +52,9 @@ type ProfessionalRecord = Omit<
     | "categories"
     | "years_experience"
     | "languages"
+    | "specialties"
+    | "client_groups"
+    | "intro_video_url"
   >,
   "rating"
 > & {
@@ -108,14 +114,24 @@ export async function getCatalog(
 ): Promise<Record<string, unknown>> {
   const term = search.trim().slice(0, 100);
   const pattern = term ? `%${term}%` : null;
-  const [locations, professionals, services, spaces, credentials] =
+  const [
+    locations,
+    professionals,
+    services,
+    spaces,
+    credentials,
+    media,
+    professionalSpaces,
+    reviews,
+  ] =
     await Promise.all([
       pool.query<LocationRecord>(
         "SELECT id,slug,name,is_online FROM buqfit.locations ORDER BY name",
       ),
       pool.query<ProfessionalRecord>(
         `SELECT p.id,p.actor_id,a.display_name,p.slug,p.headline,p.bio,p.public_zone,p.public_location_id,p.rating,p.review_count,p.categories,
-              p.years_experience,p.languages,COALESCE(pp.training_approach,'') AS training_approach
+              p.years_experience,p.languages,p.specialties,p.client_groups,p.intro_video_url,
+              COALESCE(pp.training_approach,'') AS training_approach
          FROM buqfit.professionals p JOIN buqfit.actors a ON a.id=p.actor_id
          LEFT JOIN buqfit.professional_preferences pp ON pp.professional_id=p.id
         WHERE EXISTS (SELECT 1 FROM buqfit.services available
@@ -128,7 +144,8 @@ export async function getCatalog(
         `SELECT s.id,s.professional_id,a.display_name AS professional_name,p.headline AS professional_headline,
               p.public_zone AS professional_zone,p.rating AS professional_rating,
               s.name,s.category,s.description,s.service_format,s.duration_minutes,s.price_cents,
-              s.modalities,s.required_equipment,s.group_capacity,s.class_activity
+              s.modalities,s.required_equipment,s.group_capacity,s.class_activity,
+              s.preparation_notes,s.cancellation_notice_hours,s.reschedule_notice_hours
          FROM buqfit.services s JOIN buqfit.professionals p ON p.id=s.professional_id
          JOIN buqfit.actors a ON a.id=p.actor_id
         WHERE buqfit.is_service_eligible(s.id)
@@ -183,6 +200,39 @@ export async function getCatalog(
           )
         ORDER BY c.created_at DESC`,
       ),
+      pool.query<{
+        id: string;
+        professional_id: string;
+        media_kind: "avatar" | "gallery";
+        position: number;
+      }>(
+        `SELECT id,professional_id,media_kind,position
+           FROM buqfit.professional_media ORDER BY position,created_at`,
+      ),
+      pool.query<{
+        professional_id: string;
+        id: string;
+        name: string;
+        location_name: string;
+      }>(
+        `SELECT ps.professional_id,s.id,s.name,l.name AS location_name
+           FROM buqfit.professional_spaces ps
+           JOIN buqfit.spaces s ON s.id=ps.space_id
+           JOIN buqfit.locations l ON l.id=s.location_id
+          WHERE s.kind='gym' ORDER BY s.name`,
+      ),
+      pool.query<{
+        professional_id: string;
+        rating: number;
+        body: string;
+        created_at: Date;
+      }>(
+        `SELECT professional_id,rating,body,created_at FROM (
+           SELECT professional_id,rating,body,created_at,
+                  row_number() OVER (PARTITION BY professional_id ORDER BY created_at DESC) AS position
+             FROM buqfit.professional_reviews
+         ) recent WHERE position<=5 ORDER BY created_at DESC`,
+      ),
     ]);
   const professionalData = professionals.rows.map((row) => ({
     id: row.id,
@@ -204,6 +254,46 @@ export async function getCatalog(
     yearsExperience: row.years_experience,
     languages: row.languages,
     trainingApproach: row.training_approach,
+    specialties: row.specialties,
+    clientGroups: row.client_groups,
+    introVideoUrl: row.intro_video_url,
+    profileImageUrl:
+      media.rows
+        .find(
+          (item) =>
+            item.professional_id === row.id && item.media_kind === "avatar",
+        )
+        ? `/api/public/professional-media/${media.rows.find(
+            (item) =>
+              item.professional_id === row.id && item.media_kind === "avatar",
+          )?.id}`
+        : null,
+    gallery: media.rows
+      .filter(
+        (item) =>
+          item.professional_id === row.id && item.media_kind === "gallery",
+      )
+      .map((item) => ({
+        id: item.id,
+        url: `/api/public/professional-media/${item.id}`,
+        position: item.position,
+      })),
+    spaces: professionalSpaces.rows
+      .filter((space) => space.professional_id === row.id)
+      .map((space) => ({
+        id: space.id,
+        name: space.name,
+        locationName: space.location_name,
+        associationStatus: "declared",
+      })),
+    reviews: reviews.rows
+      .filter((review) => review.professional_id === row.id)
+      .map((review) => ({
+        rating: review.rating,
+        body: review.body,
+        reviewerName: "Cliente verificado",
+        createdAt: review.created_at.toISOString(),
+      })),
     credentials: credentials.rows
       .filter((credential) => credential.professional_id === row.id)
       .map((credential) => ({
@@ -239,6 +329,9 @@ export async function getCatalog(
       requiredEquipment: row.required_equipment,
       groupCapacity: row.group_capacity,
       classActivity: row.class_activity,
+      preparationNotes: row.preparation_notes,
+      cancellationNoticeHours: row.cancellation_notice_hours,
+      rescheduleNoticeHours: row.reschedule_notice_hours,
     })),
     spaces: spaces.rows.map((row) => ({
       id: row.id,

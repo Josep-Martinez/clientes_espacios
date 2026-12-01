@@ -69,6 +69,11 @@ export function AgendaView({
     kind: "client" | "space_manager";
   } | null>(null);
   const [body, setBody] = useState("");
+  const [reviewBody, setReviewBody] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewingOccurrenceId, setReviewingOccurrenceId] = useState<
+    string | null
+  >(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rangeLoading, setRangeLoading] = useState(false);
 
@@ -235,6 +240,32 @@ export function AgendaView({
           error instanceof Error
             ? error.message
             : "No se pudo enviar la solicitud.",
+      });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function sendReview(event: AgendaEvent): Promise<void> {
+    setBusyId(event.occurrenceId);
+    try {
+      await buqfitApi.post("/reviews", {
+        bookingOccurrenceId: event.occurrenceId,
+        rating: reviewRating,
+        body: reviewBody.trim(),
+      });
+      onFeedback({
+        kind: "success",
+        message: "Gracias. Tu reseña se ha publicado con la reserva verificada.",
+      });
+      setReviewingOccurrenceId(null);
+      setReviewBody("");
+      await onRefresh(calendarRange);
+    } catch (error) {
+      onFeedback({
+        kind: "error",
+        message:
+          error instanceof Error ? error.message : "No se pudo publicar la reseña.",
       });
     } finally {
       setBusyId(null);
@@ -565,6 +596,24 @@ export function AgendaView({
                     Cancelar esta fecha
                   </button>
                 )}
+                {isClientOwner && selectedEvent.hasReview && (
+                  <p className="bf-inline-notice" role="status">
+                    Ya has valorado esta sesión.
+                  </p>
+                )}
+                {isClientOwner && selectedEvent.canReview && (
+                  <button
+                    className="bf-button bf-button-outline bf-small"
+                    onClick={() => {
+                      setReviewingOccurrenceId(selectedEvent.occurrenceId);
+                      setReviewRating(5);
+                      setReviewBody("");
+                    }}
+                    type="button"
+                  >
+                    Escribir reseña
+                  </button>
+                )}
                 {canSendRequest &&
                   isAssignedProfessional &&
                   selectedEvent.status === "confirmed" && (
@@ -603,6 +652,69 @@ export function AgendaView({
                   <p role="status">Actualizando las reservas visibles…</p>
                 )}
               </div>
+
+              {reviewingOccurrenceId === selectedEvent.occurrenceId && (
+                <form
+                  className="bf-request-composer bf-review-composer"
+                  onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                    event.preventDefault();
+                    void sendReview(selectedEvent);
+                  }}
+                >
+                  <label htmlFor={`bf-review-rating-${selectedEvent.occurrenceId}`}>
+                    Puntuación
+                  </label>
+                  <select
+                    id={`bf-review-rating-${selectedEvent.occurrenceId}`}
+                    onChange={(event) =>
+                      setReviewRating(Number(event.currentTarget.value))
+                    }
+                    value={reviewRating}
+                  >
+                    {[5, 4, 3, 2, 1].map((rating) => (
+                      <option key={rating} value={rating}>
+                        {rating} {rating === 1 ? "estrella" : "estrellas"}
+                      </option>
+                    ))}
+                  </select>
+                  <label htmlFor={`bf-review-body-${selectedEvent.occurrenceId}`}>
+                    Cuéntale a otras personas cómo fue la sesión
+                  </label>
+                  <textarea
+                    id={`bf-review-body-${selectedEvent.occurrenceId}`}
+                    maxLength={1200}
+                    minLength={10}
+                    onChange={(event) => setReviewBody(event.currentTarget.value)}
+                    placeholder="Comparte una opinión útil y respetuosa…"
+                    required
+                    value={reviewBody}
+                  />
+                  <div className="bf-request-actions">
+                    <small>
+                      Se mostrará como “Cliente verificado”, sin publicar tu nombre.
+                    </small>
+                    <button
+                      className="bf-button bf-button-primary bf-small"
+                      disabled={
+                        busyId === selectedEvent.occurrenceId ||
+                        reviewBody.trim().length < 10
+                      }
+                      type="submit"
+                    >
+                      {busyId === selectedEvent.occurrenceId
+                        ? "Publicando…"
+                        : "Publicar reseña"}
+                    </button>
+                    <button
+                      className="bf-link-button"
+                      onClick={() => setReviewingOccurrenceId(null)}
+                      type="button"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </form>
+              )}
 
               {sendingFor?.occurrenceId === selectedEvent.occurrenceId && (
                 <form

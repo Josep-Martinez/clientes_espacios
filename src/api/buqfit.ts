@@ -39,7 +39,67 @@ export interface Professional {
   yearsExperience: number | null;
   languages: string[];
   trainingApproach: string;
+  specialties: string[];
+  clientGroups: string[];
+  introVideoUrl: string | null;
+  profileImageUrl: string | null;
+  gallery: Array<{ id: string; url: string; position: number }>;
+  spaces: ProfessionalSpace[];
+  reviews: ProfessionalReview[];
   credentials: PublicCredential[];
+}
+
+export interface ProfessionalSpace {
+  id: string;
+  name: string;
+  locationName: string;
+  associationStatus: "declared";
+}
+
+export interface ProfessionalReview {
+  rating: number;
+  body: string;
+  reviewerName: string;
+  createdAt: string;
+}
+
+export interface ProfessionalProfileData {
+  id: string;
+  headline: string;
+  bio: string;
+  publicZone: string;
+  specialties: string[];
+  clientGroups: string[];
+  introVideoUrl: string | null;
+  profileImageUrl: string | null;
+  media: Array<{
+    id: string;
+    kind: "avatar" | "gallery";
+    fileName: string;
+    position: number;
+    url: string;
+    createdAt: string;
+  }>;
+  spaces: ProfessionalSpace[];
+}
+
+export interface ProfessionalService {
+  id: string;
+  slug: string;
+  name: string;
+  category: string;
+  description: string;
+  format: "individual" | "group";
+  durationMinutes: number;
+  priceCents: number;
+  modalities: BookingMode[];
+  requiredEquipment: string[];
+  groupCapacity: number | null;
+  classActivity: string | null;
+  qualificationScopeCode: string;
+  preparationNotes: string;
+  cancellationNoticeHours: number;
+  rescheduleNoticeHours: number;
 }
 
 export interface PublicCredential {
@@ -68,6 +128,9 @@ export interface Service {
   requiredEquipment: string[];
   groupCapacity: number | null;
   classActivity: string | null;
+  preparationNotes: string;
+  cancellationNoticeHours: number;
+  rescheduleNoticeHours: number;
 }
 
 export interface Space {
@@ -162,6 +225,8 @@ export interface AgendaEvent {
   start: string;
   end: string;
   status: "pending" | "confirmed" | "cancelled";
+  hasReview: boolean;
+  canReview: boolean;
 }
 
 export interface ProfessionalPreferences {
@@ -366,6 +431,38 @@ async function uploadFile(path: string, file: File): Promise<unknown> {
   return envelope.data;
 }
 
+async function uploadImage<T>(path: string, file: File): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method: "POST",
+      body: file,
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "X-CSRF-Token": await ensureCsrfToken(),
+        "X-File-Name": encodeURIComponent(file.name),
+      },
+      credentials: "same-origin",
+    });
+  } catch {
+    throw new Error("No se pudo subir la imagen.");
+  }
+  let envelope: ApiEnvelope<T>;
+  try {
+    envelope = (await response.json()) as ApiEnvelope<T>;
+  } catch {
+    throw new Error("El servidor devolvió una respuesta no válida.");
+  }
+  if (!response.ok || !envelope.success) {
+    const message =
+      typeof envelope.error === "string"
+        ? envelope.error
+        : envelope.error?.message;
+    throw new Error(message || `La solicitud falló (${response.status}).`);
+  }
+  return envelope.data;
+}
+
 export const buqfitApi = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown, idempotencyKey?: string) =>
@@ -378,7 +475,10 @@ export const buqfitApi = {
     }),
   patch: <T>(path: string, body: unknown) =>
     request<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
+  put: <T>(path: string, body: unknown) =>
+    request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
   uploadFile,
+  uploadImage,
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
   idempotencyKey: () => crypto.randomUUID(),
 };

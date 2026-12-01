@@ -49,11 +49,72 @@ import {
   uploadComplianceDocument,
   uploadCredentialDocument,
 } from "./professional-credential-service.ts";
+import {
+  createProfessionalReview,
+  createProfessionalService,
+  deleteProfessionalMedia,
+  getProfessionalProfile,
+  getProfessionalServiceOptions,
+  getProfessionalServices,
+  getProfessionalSpaceOptions,
+  getPublicProfessionalMedia,
+  replaceProfessionalSpaces,
+  updateProfessionalProfile,
+  updateProfessionalService,
+  uploadProfessionalImage,
+} from "./professional-profile-service.ts";
 
 const uuidSchema = {
   type: "string",
   pattern:
     "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+};
+
+const serviceInputSchema = {
+  type: "object",
+  required: [
+    "name",
+    "category",
+    "description",
+    "format",
+    "durationMinutes",
+    "priceCents",
+    "modalities",
+    "requiredEquipment",
+    "groupCapacity",
+    "classActivity",
+    "qualificationScopeCode",
+    "preparationNotes",
+    "cancellationNoticeHours",
+    "rescheduleNoticeHours",
+  ],
+  properties: {
+    name: { type: "string", minLength: 3, maxLength: 120 },
+    category: { type: "string", minLength: 2, maxLength: 80 },
+    description: { type: "string", minLength: 10, maxLength: 1200 },
+    format: { enum: ["individual", "group"] },
+    durationMinutes: { type: "integer", minimum: 10, maximum: 480 },
+    priceCents: { type: "integer", minimum: 100, maximum: 1_000_000 },
+    modalities: {
+      type: "array",
+      minItems: 1,
+      maxItems: 4,
+      uniqueItems: true,
+      items: { enum: ["room", "gym", "home", "online"] },
+    },
+    requiredEquipment: {
+      type: "array",
+      maxItems: 20,
+      items: { type: "string", maxLength: 60 },
+    },
+    groupCapacity: { anyOf: [{ type: "integer", minimum: 2, maximum: 40 }, { type: "null" }] },
+    classActivity: { anyOf: [{ type: "string", maxLength: 120 }, { type: "null" }] },
+    qualificationScopeCode: { type: "string", minLength: 2, maxLength: 100 },
+    preparationNotes: { type: "string", maxLength: 500 },
+    cancellationNoticeHours: { type: "integer", minimum: 0, maximum: 720 },
+    rescheduleNoticeHours: { type: "integer", minimum: 0, maximum: 720 },
+  },
+  additionalProperties: false,
 };
 
 function success<T>(data: T) {
@@ -113,6 +174,12 @@ export function createApp(pool: Pool, config: ServerConfig): FastifyInstance {
     ) {
       bucket = "credential-create";
       limit = 30;
+    } else if (
+      request.method === "POST" &&
+      /^\/api\/professional\/media\/(avatar|gallery)$/.test(path)
+    ) {
+      bucket = "profile-media-upload";
+      limit = 20;
     } else if (
       request.method === "POST" &&
       (/^\/api\/professional\/credentials\/[^/]+\/document$/.test(path) ||
@@ -692,6 +759,265 @@ export function createApp(pool: Pool, config: ServerConfig): FastifyInstance {
           },
         ),
       ),
+  );
+
+  app.get("/api/professional/profile", async (request) =>
+    success(await getProfessionalProfile(pool, actor(request))),
+  );
+  app.patch(
+    "/api/professional/profile",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: [
+            "headline",
+            "bio",
+            "specialties",
+            "clientGroups",
+            "introVideoUrl",
+          ],
+          properties: {
+            headline: { type: "string", minLength: 2, maxLength: 120 },
+            bio: { type: "string", minLength: 10, maxLength: 1200 },
+            specialties: {
+              type: "array",
+              maxItems: 6,
+              uniqueItems: true,
+              items: {
+                enum: [
+                  "strength",
+                  "hypertrophy",
+                  "conditioning",
+                  "mobility",
+                  "sports_performance",
+                  "running",
+                ],
+              },
+            },
+            clientGroups: {
+              type: "array",
+              maxItems: 5,
+              uniqueItems: true,
+              items: {
+                enum: [
+                  "beginners",
+                  "returning_to_exercise",
+                  "older_adults",
+                  "recreational_athletes",
+                  "competitive_athletes",
+                ],
+              },
+            },
+            introVideoUrl: {
+              anyOf: [
+                {
+                  type: "string",
+                  maxLength: 500,
+                  pattern:
+                    "^https://(www\\.)?(youtube\\.com|youtu\\.be|vimeo\\.com)(/|$)",
+                },
+                { type: "null" },
+              ],
+            },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request) =>
+      success(
+        await updateProfessionalProfile(
+          pool,
+          actor(request),
+          request.body as {
+            headline: string;
+            bio: string;
+            specialties: string[];
+            clientGroups: string[];
+            introVideoUrl: string | null;
+          },
+        ),
+      ),
+  );
+  app.get("/api/professional/spaces", async (request) =>
+    success(await getProfessionalSpaceOptions(pool, actor(request))),
+  );
+  app.put(
+    "/api/professional/spaces",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["spaceIds"],
+          properties: {
+            spaceIds: {
+              type: "array",
+              maxItems: 20,
+              uniqueItems: true,
+              items: { ...uuidSchema },
+            },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request) =>
+      success(
+        await replaceProfessionalSpaces(
+          pool,
+          actor(request),
+          (request.body as { spaceIds: string[] }).spaceIds,
+        ),
+      ),
+  );
+  app.get("/api/professional/service-options", async (request) =>
+    success(await getProfessionalServiceOptions(pool, actor(request))),
+  );
+  app.get("/api/professional/services", async (request) =>
+    success(await getProfessionalServices(pool, actor(request))),
+  );
+  app.post(
+    "/api/professional/services",
+    { schema: { body: serviceInputSchema } },
+    async (request, reply) =>
+      reply
+        .code(201)
+        .send(
+          success(
+            await createProfessionalService(
+              pool,
+              actor(request),
+              request.body as Parameters<typeof createProfessionalService>[2],
+            ),
+          ),
+        ),
+  );
+  app.patch(
+    "/api/professional/services/:id",
+    {
+      schema: {
+        params: {
+          type: "object",
+          required: ["id"],
+          properties: { id: uuidSchema },
+          additionalProperties: false,
+        },
+        body: serviceInputSchema,
+      },
+    },
+    async (request) =>
+      success(
+        await updateProfessionalService(
+          pool,
+          actor(request),
+          (request.params as { id: string }).id,
+          request.body as Parameters<typeof updateProfessionalService>[3],
+        ),
+      ),
+  );
+  app.post(
+    "/api/professional/media/:kind",
+    {
+      bodyLimit: 4 * 1024 * 1024,
+      schema: {
+        params: {
+          type: "object",
+          required: ["kind"],
+          properties: { kind: { enum: ["avatar", "gallery"] } },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { kind } = request.params as { kind: "avatar" | "gallery" };
+      const created = await uploadProfessionalImage(
+        pool,
+        actor(request),
+        kind,
+        request.body as Buffer,
+        String(request.headers["x-file-name"] ?? "imagen"),
+      );
+      return reply.code(201).send(success(created));
+    },
+  );
+  app.delete(
+    "/api/professional/media/:id",
+    {
+      schema: {
+        params: {
+          type: "object",
+          required: ["id"],
+          properties: { id: uuidSchema },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request) =>
+      success(
+        await deleteProfessionalMedia(
+          pool,
+          actor(request),
+          (request.params as { id: string }).id,
+        ),
+      ),
+  );
+  app.get(
+    "/api/public/professional-media/:id",
+    {
+      schema: {
+        params: {
+          type: "object",
+          required: ["id"],
+          properties: { id: uuidSchema },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) => {
+      const media = await getPublicProfessionalMedia(
+        pool,
+        (request.params as { id: string }).id,
+      );
+      return reply
+        .type(media.contentType)
+        .header("Cache-Control", "public, max-age=31536000, immutable")
+        .header("X-Content-Type-Options", "nosniff")
+        .send(media.content);
+    },
+  );
+  app.post(
+    "/api/reviews",
+    {
+      schema: {
+        body: {
+          type: "object",
+          required: ["bookingOccurrenceId", "rating", "body"],
+          properties: {
+            bookingOccurrenceId: uuidSchema,
+            rating: { type: "integer", minimum: 1, maximum: 5 },
+            body: { type: "string", minLength: 10, maxLength: 1200 },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) =>
+      reply
+        .code(201)
+        .send(
+          success(
+            await createProfessionalReview(
+              pool,
+              actor(request),
+              request.body as {
+                bookingOccurrenceId: string;
+                rating: number;
+                body: string;
+              },
+            ),
+          ),
+        ),
   );
 
   app.get("/api/professional/credentials", async (request) =>
