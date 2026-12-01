@@ -22,6 +22,57 @@ const insuranceKinds = [
   { value: "equivalent", label: "Cobertura equivalente" },
 ] as const;
 
+const documentCopy = {
+  es: {
+    chooseFile: "Elegir archivo",
+    changeFile: "Cambiar archivo",
+    noFile: "Ningún archivo seleccionado",
+    currentFile: "Documento actual adjuntado",
+    fileTypes: "PDF, JPG o PNG · Máximo 5 MB",
+    replaceHint:
+      "PDF, JPG o PNG · Máximo 5 MB. Selecciona otro archivo para sustituir el actual.",
+    credentialLabel: "Documento acreditativo",
+    credentialHint: "Se enviará de forma privada para su revisión.",
+    declarationLabel: "Justificante de la declaración responsable",
+    insuranceLabel: "Justificante de cobertura",
+    invalidFile: "Adjunta un PDF, JPG o PNG de hasta 5 MB.",
+    credentialSent: "Credencial enviada. Queda pendiente de revisión interna.",
+    credentialFailure: "No se pudo enviar la credencial.",
+    uploadComplianceSuccess: "Documento adjuntado para revisión privada.",
+    uploadSuccess: "Documento actualizado y enviado a revisión.",
+    saveComplianceFirst: "Guarda primero los datos de cumplimiento.",
+    uploadFailure: "No se pudo adjuntar el documento.",
+  },
+  en: {
+    chooseFile: "Choose file",
+    changeFile: "Change file",
+    noFile: "No file selected",
+    currentFile: "Current document attached",
+    fileTypes: "PDF, JPG, or PNG · 5 MB maximum",
+    replaceHint:
+      "PDF, JPG, or PNG · 5 MB maximum. Choose another file to replace the current one.",
+    credentialLabel: "Supporting document",
+    credentialHint: "It will be sent privately for review.",
+    declarationLabel: "Responsible declaration evidence",
+    insuranceLabel: "Insurance coverage evidence",
+    invalidFile: "Attach a PDF, JPG, or PNG file up to 5 MB.",
+    credentialSent: "Credential submitted. It is now pending internal review.",
+    credentialFailure: "The credential could not be submitted.",
+    uploadComplianceSuccess: "Document submitted for private review.",
+    uploadSuccess: "Document updated and submitted for review.",
+    saveComplianceFirst: "Save the compliance details first.",
+    uploadFailure: "The document could not be attached.",
+  },
+} as const;
+
+function currentDocumentCopy() {
+  const language =
+    typeof document === "undefined" ? "en" : document.documentElement.lang;
+  return language.toLowerCase().startsWith("es")
+    ? documentCopy.es
+    : documentCopy.en;
+}
+
 function statusLabel(status: string): string {
   const labels: Record<string, string> = {
     missing: "Pendiente de aportar",
@@ -100,12 +151,12 @@ export function ProfessionalCredentialsPanel({
 
   async function addCredential(event: FormEvent): Promise<void> {
     event.preventDefault();
+    const copy = currentDocumentCopy();
     if (!dashboard) return;
     if (!file || !fileIsValid(file)) {
       onFeedback({
         kind: "error",
-        message:
-          "Adjunta un PDF, JPG o PNG de hasta 5 MB para revisión interna.",
+        message: copy.invalidFile,
       });
       return;
     }
@@ -151,15 +202,13 @@ export function ProfessionalCredentialsPanel({
       setFile(null);
       onFeedback({
         kind: "success",
-        message: "Credencial enviada. Queda pendiente de revisión interna.",
+        message: copy.credentialSent,
       });
     } catch (error) {
       onFeedback({
         kind: "error",
         message:
-          error instanceof Error
-            ? error.message
-            : "No se pudo enviar la credencial.",
+          error instanceof Error ? error.message : copy.credentialFailure,
       });
       await reload().catch(() => undefined);
     } finally {
@@ -171,10 +220,11 @@ export function ProfessionalCredentialsPanel({
     credential: ProfessionalCredential,
     nextFile: File | null,
   ) {
+    const copy = currentDocumentCopy();
     if (!nextFile || !fileIsValid(nextFile)) {
       onFeedback({
         kind: "error",
-        message: "Adjunta un PDF, JPG o PNG de hasta 5 MB.",
+        message: copy.invalidFile,
       });
       return;
     }
@@ -187,15 +237,12 @@ export function ProfessionalCredentialsPanel({
       await reload();
       onFeedback({
         kind: "success",
-        message: "Documento actualizado y enviado a revisión.",
+        message: copy.uploadSuccess,
       });
     } catch (error) {
       onFeedback({
         kind: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "No se pudo adjuntar el documento.",
+        message: error instanceof Error ? error.message : copy.uploadFailure,
       });
     } finally {
       setBusy(false);
@@ -257,17 +304,18 @@ export function ProfessionalCredentialsPanel({
     documentKind: "declaration" | "insurance",
     nextFile: File | null,
   ) {
+    const copy = currentDocumentCopy();
     if (!compliance.id) {
       onFeedback({
         kind: "info",
-        message: "Guarda primero los datos de cumplimiento.",
+        message: copy.saveComplianceFirst,
       });
       return;
     }
     if (!nextFile || !fileIsValid(nextFile)) {
       onFeedback({
         kind: "error",
-        message: "Adjunta un PDF, JPG o PNG de hasta 5 MB.",
+        message: copy.invalidFile,
       });
       return;
     }
@@ -280,15 +328,12 @@ export function ProfessionalCredentialsPanel({
       await reload();
       onFeedback({
         kind: "success",
-        message: "Documento adjuntado para revisión privada.",
+        message: copy.uploadComplianceSuccess,
       });
     } catch (error) {
       onFeedback({
         kind: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "No se pudo adjuntar el documento.",
+        message: error instanceof Error ? error.message : copy.uploadFailure,
       });
     } finally {
       setBusy(false);
@@ -298,6 +343,7 @@ export function ProfessionalCredentialsPanel({
   if (loading)
     return <section className="bf-panel">Cargando credenciales…</section>;
   if (!dashboard) return null;
+  const copy = currentDocumentCopy();
   const selectedOption = dashboard.options[optionIndex];
   const isMonitorTransition =
     kind === "enabling" &&
@@ -445,20 +491,15 @@ export function ProfessionalCredentialsPanel({
               value={validUntil}
             />
           </div>
-          <div className="bf-field">
-            <label htmlFor="bf-credential-document">
-              Documento acreditativo (PDF, JPG o PNG, máx. 5 MB)
-            </label>
-            <input
-              accept="application/pdf,image/jpeg,image/png"
-              id="bf-credential-document"
-              onChange={(event) =>
-                setFile(event.currentTarget.files?.[0] ?? null)
-              }
-              required
-              type="file"
-            />
-          </div>
+          <FileField
+            accept="application/pdf,image/jpeg,image/png"
+            file={file}
+            hint={`${copy.fileTypes}. ${copy.credentialHint}`}
+            id="bf-credential-document"
+            label={copy.credentialLabel}
+            onChange={setFile}
+            required
+          />
         </div>
         {kind === "complementary" && (
           <label className="bf-check-row">
@@ -544,6 +585,7 @@ function CredentialCard({
   ) => Promise<void>;
 }) {
   const displayStatus = credential.isSample ? "example" : credential.status;
+  const copy = currentDocumentCopy();
   return (
     <article className="bf-credential-item">
       <div>
@@ -568,28 +610,25 @@ function CredentialCard({
         {statusLabel(displayStatus)}
       </span>
       {credential.status !== "verified" && credential.status !== "expired" && (
-        <label className="bf-file-replace">
-          {credential.documentUploaded
-            ? "Sustituir documento"
-            : "Adjuntar documento"}
-          <input
-            accept="application/pdf,image/jpeg,image/png"
-            disabled={busy}
-            onChange={(event) =>
-              void onUpload(credential, event.currentTarget.files?.[0] ?? null)
-            }
-            type="file"
-          />
-        </label>
+        <FileField
+          accept="application/pdf,image/jpeg,image/png"
+          currentFileLabel={
+            credential.documentUploaded ? copy.currentFile : undefined
+          }
+          disabled={busy}
+          hint={credential.documentUploaded ? copy.replaceHint : copy.fileTypes}
+          id={`bf-credential-replace-${credential.id}`}
+          label={copy.credentialLabel}
+          onChange={(nextFile) => {
+            if (nextFile) void onUpload(credential, nextFile);
+          }}
+        />
       )}
       {credential.status === "expired" && (
         <small>
           Para renovar esta cualificación, añade una nueva credencial con su
           vigencia actual.
         </small>
-      )}
-      {credential.documentUploaded && (
-        <small>Documento privado adjuntado</small>
       )}
       {credential.reviewNote && <small>{credential.reviewNote}</small>}
     </article>
@@ -630,6 +669,9 @@ function ComplianceCard({
     file: File | null,
   ) => Promise<void>;
 }) {
+  const copy = currentDocumentCopy();
+  const fileIdSuffix =
+    compliance.id ?? `${compliance.territoryCode}-${compliance.professionCode}`;
   const [declarationDate, setDeclarationDate] = useState(
     compliance.declarationDate ?? "",
   );
@@ -713,26 +755,25 @@ function ComplianceCard({
               />
             </div>
           </div>
-          <div className="bf-field">
-            <label>Justificante de declaración responsable (privado)</label>
-            <input
-              accept="application/pdf,image/jpeg,image/png"
-              disabled={busy}
-              onChange={(event) =>
-                void onUpload(
-                  compliance,
-                  "declaration",
-                  event.currentTarget.files?.[0] ?? null,
-                )
-              }
-              type="file"
-            />
-            <small>
-              {compliance.declarationDocumentUploaded
-                ? "Documento adjuntado"
-                : "Aún no has adjuntado justificante"}
-            </small>
-          </div>
+          <FileField
+            accept="application/pdf,image/jpeg,image/png"
+            currentFileLabel={
+              compliance.declarationDocumentUploaded
+                ? copy.currentFile
+                : undefined
+            }
+            disabled={busy}
+            hint={
+              compliance.declarationDocumentUploaded
+                ? copy.replaceHint
+                : copy.fileTypes
+            }
+            id={`bf-compliance-declaration-${fileIdSuffix}`}
+            label={copy.declarationLabel}
+            onChange={(nextFile) => {
+              if (nextFile) void onUpload(compliance, "declaration", nextFile);
+            }}
+          />
         </>
       )}
       {compliance.requiresProfessionalInsurance && (
@@ -767,26 +808,25 @@ function ComplianceCard({
               />
             </div>
           </div>
-          <div className="bf-field">
-            <label>Justificante de cobertura (privado)</label>
-            <input
-              accept="application/pdf,image/jpeg,image/png"
-              disabled={busy}
-              onChange={(event) =>
-                void onUpload(
-                  compliance,
-                  "insurance",
-                  event.currentTarget.files?.[0] ?? null,
-                )
-              }
-              type="file"
-            />
-            <small>
-              {compliance.insuranceDocumentUploaded
-                ? "Documento adjuntado"
-                : "Aún no has adjuntado justificante"}
-            </small>
-          </div>
+          <FileField
+            accept="application/pdf,image/jpeg,image/png"
+            currentFileLabel={
+              compliance.insuranceDocumentUploaded
+                ? copy.currentFile
+                : undefined
+            }
+            disabled={busy}
+            hint={
+              compliance.insuranceDocumentUploaded
+                ? copy.replaceHint
+                : copy.fileTypes
+            }
+            id={`bf-compliance-insurance-${fileIdSuffix}`}
+            label={copy.insuranceLabel}
+            onChange={(nextFile) => {
+              if (nextFile) void onUpload(compliance, "insurance", nextFile);
+            }}
+          />
         </>
       )}
       <label className="bf-check-row">
@@ -833,5 +873,96 @@ function ComplianceCard({
         <small>{compliance.minorReviewNote}</small>
       )}
     </form>
+  );
+}
+
+function FileField({
+  accept,
+  currentFileLabel,
+  disabled = false,
+  file,
+  hint,
+  id,
+  label,
+  onChange,
+  required = false,
+}: {
+  accept: string;
+  currentFileLabel?: string;
+  disabled?: boolean;
+  file?: File | null;
+  hint: string;
+  id: string;
+  label: string;
+  onChange: (file: File | null) => void;
+  required?: boolean;
+}) {
+  const [localFile, setLocalFile] = useState<File | null>(null);
+  const selectedFile = file === undefined ? localFile : file;
+  const copy = currentDocumentCopy();
+  const labelId = `${id}-label`;
+  const actionId = `${id}-action`;
+  const filenameId = `${id}-filename`;
+  const hintId = `${id}-hint`;
+
+  return (
+    <div className="bf-field bf-file-field">
+      <span className="bf-field-label" id={labelId}>
+        {label}
+        {required && <span aria-hidden="true"> *</span>}
+      </span>
+      <label
+        className={`bf-file-picker${disabled ? " is-disabled" : ""}`}
+        htmlFor={id}
+      >
+        <span className="bf-file-picker-action" id={actionId}>
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="16"
+            viewBox="0 0 16 16"
+            width="16"
+          >
+            <path
+              d="M8 10.75V2.5m0 0L4.75 5.75M8 2.5l3.25 3.25M2.5 9.5v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="1.5"
+            />
+          </svg>
+          {selectedFile || currentFileLabel ? copy.changeFile : copy.chooseFile}
+        </span>
+        <span
+          aria-atomic="true"
+          aria-live="polite"
+          className="bf-file-picker-name"
+          id={filenameId}
+          title={selectedFile?.name ?? currentFileLabel ?? copy.noFile}
+        >
+          {selectedFile?.name ?? currentFileLabel ?? copy.noFile}
+        </span>
+        <input
+          accept={accept}
+          aria-describedby={`${hintId} ${filenameId}`}
+          aria-labelledby={`${labelId} ${actionId}`}
+          aria-required={required || undefined}
+          className="bf-file-picker-input"
+          disabled={disabled}
+          id={id}
+          onChange={(event) => {
+            const input = event.currentTarget;
+            const nextFile = input.files?.[0] ?? null;
+            if (file === undefined) setLocalFile(nextFile);
+            onChange(nextFile);
+            input.value = "";
+          }}
+          type="file"
+        />
+      </label>
+      <small className="bf-file-picker-hint" id={hintId}>
+        {hint}
+      </small>
+    </div>
   );
 }
