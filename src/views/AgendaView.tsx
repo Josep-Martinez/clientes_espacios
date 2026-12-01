@@ -13,6 +13,7 @@ import {
   type CalendarDateRange,
   type CalendarViewMode,
 } from "../domain/calendar.ts";
+import { AgendaTimeGrid } from "./AgendaTimeGrid.tsx";
 
 type AgendaFeedback = {
   kind: "success" | "error" | "info";
@@ -240,7 +241,7 @@ export function AgendaView({
     }
   }
 
-  function renderEventButton(event: AgendaEvent, style: "month" | "week") {
+  function renderEventButton(event: AgendaEvent) {
     const counterpart =
       event.clientActorId === actor.actorId
         ? event.professionalName
@@ -249,33 +250,17 @@ export function AgendaView({
       eventKey(event) === selectedEventKey ? " is-event-selected" : "";
     const label = `${formatTime(event.start)}, ${counterpart}, ${event.serviceName}, ${statusLabel(event.status)}`;
 
-    if (style === "month") {
-      return (
-        <button
-          aria-label={label}
-          className={`agenda-calendar-event is-${event.status}${selectedClass}`}
-          key={eventKey(event)}
-          onClick={() => selectEvent(event)}
-          title={`${formatTime(event.start)} · ${counterpart}`}
-          type="button"
-        >
-          <span>{formatTime(event.start)}</span>
-          <span>{counterpart}</span>
-        </button>
-      );
-    }
-
     return (
       <button
         aria-label={label}
-        className={`agenda-week-event is-${event.status}${selectedClass}`}
+        className={`agenda-calendar-event is-${event.status}${selectedClass}`}
         key={eventKey(event)}
         onClick={() => selectEvent(event)}
+        title={`${formatTime(event.start)} · ${counterpart}`}
         type="button"
       >
-        <time>{formatTime(event.start)}</time>
-        <strong>{counterpart}</strong>
-        <small>{event.serviceName}</small>
+        <span>{formatTime(event.start)}</span>
+        <span>{counterpart}</span>
       </button>
     );
   }
@@ -289,9 +274,8 @@ export function AgendaView({
 
   return (
     <section className="bf-page bf-agenda-page">
-      <div className="bf-page-hero">
+      <div className="bf-page-hero agenda-hero">
         <div>
-          <span className="bf-kicker">TU ACTIVIDAD</span>
           <h1>Mi agenda</h1>
           <p>
             Consulta tus reservas en las vistas de mes, semana y día. Selecciona
@@ -308,7 +292,6 @@ export function AgendaView({
         <section className="agenda-calendar-card" aria-label={calendarLabel}>
           <div className="agenda-calendar-toolbar">
             <div>
-              <span className="bf-kicker">CALENDARIO</span>
               <h2>{periodTitle}</h2>
             </div>
             <div className="agenda-calendar-controls">
@@ -341,7 +324,10 @@ export function AgendaView({
                 onClick={() => movePeriod(-1)}
                 type="button"
               >
-                <span aria-hidden="true">←</span>
+                <span
+                  className="calendar-chevron is-previous"
+                  aria-hidden="true"
+                />
               </button>
               <button
                 className="agenda-today-button"
@@ -356,7 +342,7 @@ export function AgendaView({
                 onClick={() => movePeriod(1)}
                 type="button"
               >
-                <span aria-hidden="true">→</span>
+                <span className="calendar-chevron" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -402,7 +388,7 @@ export function AgendaView({
                       <div className="agenda-day-events">
                         {dayEvents
                           .slice(0, 2)
-                          .map((event) => renderEventButton(event, "month"))}
+                          .map((event) => renderEventButton(event))}
                         {dayEvents.length > 2 && (
                           <span className="agenda-more-events">
                             +{dayEvents.length - 2} más
@@ -414,113 +400,43 @@ export function AgendaView({
                 })}
               </div>
               <p className="agenda-calendar-caption">
-                Pulsa una fecha para abrir el día; después elige una sesión para
-                ver sus detalles.
+                Selecciona una sesión para consultar sus detalles.
               </p>
             </>
           )}
 
           {viewMode === "week" && (
-            <div className="agenda-week-grid">
-              {weekDays.map((day) => {
-                const dayEvents = eventsByDate.get(day.date) ?? [];
-                return (
-                  <section
-                    className={`agenda-week-day${day.isToday ? " is-today" : ""}`}
-                    key={day.date}
-                  >
-                    <button
-                      aria-label={`Ver ${formatCalendarDate(day.date, {
-                        weekday: "long",
-                        day: "numeric",
-                        month: "long",
-                      })}`}
-                      aria-pressed={day.date === selectedDate}
-                      className={`agenda-week-day-date${day.date === selectedDate ? " is-selected" : ""}`}
-                      onClick={() => selectDate(day.date)}
-                      type="button"
-                    >
-                      <span>
-                        {formatCalendarDate(day.date, { weekday: "short" })}
-                      </span>
-                      <strong>{day.day}</strong>
-                    </button>
-                    <div className="agenda-week-event-list">
-                      {dayEvents.length ? (
-                        dayEvents.map((event) =>
-                          renderEventButton(event, "week"),
-                        )
-                      ) : (
-                        <span className="agenda-week-empty">Sin reservas</span>
-                      )}
-                    </div>
-                  </section>
-                );
-              })}
-            </div>
+            <AgendaTimeGrid
+              actorId={actor.actorId}
+              days={weekDays}
+              events={sortedEvents}
+              mode="week"
+              onSelectDate={selectDate}
+              onSelectEvent={selectEvent}
+              selectedDate={selectedDate}
+              selectedEventId={selectedEventKey}
+            />
           )}
 
           {viewMode === "day" && (
-            <div
-              className="agenda-single-day"
-              aria-label={`Sesiones del ${periodTitle}`}
-            >
-              {selectedDayEvents.length ? (
-                selectedDayEvents.map((event) => {
-                  const isSelected =
-                    selectedEvent &&
-                    eventKey(event) === eventKey(selectedEvent);
-                  return (
-                    <button
-                      aria-pressed={Boolean(isSelected)}
-                      className={`agenda-timeline-event${isSelected ? " is-selected" : ""}`}
-                      key={eventKey(event)}
-                      onClick={() => setSelectedEventKey(eventKey(event))}
-                      type="button"
-                    >
-                      <time>
-                        {formatTime(event.start)}–{formatTime(event.end)}
-                      </time>
-                      <span
-                        className="agenda-timeline-line"
-                        aria-hidden="true"
-                      />
-                      <span className="agenda-timeline-copy">
-                        <strong>
-                          {event.clientActorId === actor.actorId
-                            ? event.professionalName
-                            : event.clientName}
-                        </strong>
-                        <small>
-                          {event.serviceName} · {event.professionalName}
-                        </small>
-                      </span>
-                      <span className={`agenda-status-pill is-${event.status}`}>
-                        {statusLabel(event.status)}
-                      </span>
-                    </button>
-                  );
-                })
-              ) : (
-                <div className="agenda-empty-day agenda-empty-day-large">
-                  <strong>Día sin reservas</strong>
-                  <p>
-                    Si se confirma una reserva, aparecerá aquí y en el
-                    calendario.
-                  </p>
-                </div>
-              )}
-            </div>
+            <AgendaTimeGrid
+              actorId={actor.actorId}
+              days={weekDays}
+              events={sortedEvents}
+              mode="day"
+              onSelectDate={selectDate}
+              onSelectEvent={selectEvent}
+              selectedDate={selectedDate}
+              selectedEventId={selectedEventKey}
+            />
           )}
         </section>
 
         <aside className="agenda-side-panel" aria-label="Detalle de agenda">
           <div className="agenda-day-heading">
             <div>
-              <span className="bf-kicker">
-                {selectedDate === today ? "HOY" : "DÍA SELECCIONADO"}
-              </span>
               <h2>
+                {selectedDate === today ? "Hoy · " : ""}
                 {formatCalendarDate(selectedDate, {
                   weekday: "long",
                   day: "numeric",
