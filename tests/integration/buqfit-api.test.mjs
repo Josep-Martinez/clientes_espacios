@@ -1292,7 +1292,8 @@ test(
           {
             name: "Valoración de fuerza",
             category: "Entrenamiento personal",
-            description: "Sesión individual para revisar objetivos y nivel inicial.",
+            description:
+              "Sesión individual para revisar objetivos y nivel inicial.",
             format: "individual",
             durationMinutes: 45,
             priceCents: 6500,
@@ -1319,7 +1320,10 @@ test(
           );
           cancellationSlot = availability.json().data.slots[0] ?? null;
         }
-        assert.ok(cancellationSlot, "Debe haber un hueco online próximo disponible.");
+        assert.ok(
+          cancellationSlot,
+          "Debe haber un hueco online próximo disponible.",
+        );
         const restrictedCheckout = await appRequest(
           "POST",
           "/api/checkouts",
@@ -1337,7 +1341,11 @@ test(
           },
           { "idempotency-key": `cancellation-window-${crypto.randomUUID()}` },
         );
-        assert.equal(restrictedCheckout.statusCode, 201, restrictedCheckout.body);
+        assert.equal(
+          restrictedCheckout.statusCode,
+          201,
+          restrictedCheckout.body,
+        );
         const restrictedCheckoutId = restrictedCheckout.json().data.checkoutId;
         const restrictedPayment = await appRequest(
           "POST",
@@ -1354,7 +1362,10 @@ test(
           {},
         );
         assert.equal(closedCancellation.statusCode, 409);
-        assert.equal(closedCancellation.json().error.code, "cancellation_closed");
+        assert.equal(
+          closedCancellation.json().error.code,
+          "cancellation_closed",
+        );
 
         const linkedSpaces = await appRequest(
           "PUT",
@@ -1396,16 +1407,11 @@ test(
           [ids.seededOccurrence],
         );
         assert.equal(pastBooking.rowCount, 1);
-        const review = await appRequest(
-          "POST",
-          "/api/reviews",
-          anotherClient,
-          {
-            bookingOccurrenceId: ids.seededOccurrence,
-            rating: 5,
-            body: "Sesión clara y adaptada a mis objetivos.",
-          },
-        );
+        const review = await appRequest("POST", "/api/reviews", anotherClient, {
+          bookingOccurrenceId: ids.seededOccurrence,
+          rating: 5,
+          body: "Sesión clara y adaptada a mis objetivos.",
+        });
         assert.equal(review.statusCode, 201, review.body);
         const duplicateReview = await appRequest(
           "POST",
@@ -1423,8 +1429,13 @@ test(
         const publicProfessional = publicCatalog
           .json()
           .data.professionals.find((item) => item.id === ids.professional);
-        assert.equal(publicProfessional.profileImageUrl?.startsWith("/api/"), true);
-        assert.ok(publicProfessional.spaces.some((space) => space.kind === "gym"));
+        assert.equal(
+          publicProfessional.profileImageUrl?.startsWith("/api/"),
+          true,
+        );
+        assert.ok(
+          publicProfessional.spaces.some((space) => space.kind === "gym"),
+        );
         assert.ok(
           publicProfessional.reviews.some(
             (item) => item.body === "Sesión clara y adaptada a mis objetivos.",

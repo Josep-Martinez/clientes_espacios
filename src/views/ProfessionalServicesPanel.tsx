@@ -80,7 +80,8 @@ const copy = {
     reschedule: "Antelación mínima para solicitar un cambio (horas)",
     policyHint:
       "El plazo de cancelación se aplica a nuevas reservas. Los pagos aún son simulados.",
-    empty: "Todavía no tienes servicios. Añade el primero para que puedan reservarte.",
+    empty:
+      "Todavía no tienes servicios. Añade el primero para que puedan reservarte.",
     saved: "Servicio actualizado.",
     created: "Servicio publicado.",
     loadError: "No se pudieron cargar los servicios.",
@@ -205,7 +206,9 @@ export function ProfessionalServicesPanel({
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const scopeOptions = useMemo(() => {
-    const knownCodes = new Set(options.map((item) => item.qualificationScopeCode));
+    const knownCodes = new Set(
+      options.map((item) => item.qualificationScopeCode),
+    );
     const currentScope = draft?.qualificationScopeCode;
     return currentScope && !knownCodes.has(currentScope)
       ? [
@@ -276,7 +279,8 @@ export function ProfessionalServicesPanel({
         .map((item) => item.trim())
         .filter(Boolean),
       groupCapacity: draft.format === "group" ? draft.groupCapacity : null,
-      classActivity: draft.format === "group" ? draft.classActivity.trim() || null : null,
+      classActivity:
+        draft.format === "group" ? draft.classActivity.trim() || null : null,
       qualificationScopeCode: draft.qualificationScopeCode,
       preparationNotes: draft.preparationNotes,
       cancellationNoticeHours: draft.cancellationNoticeHours,
@@ -297,7 +301,10 @@ export function ProfessionalServicesPanel({
         draft.id
           ? current.map((item) => (item.id === saved.id ? saved : item))
           : [...current, saved].sort((first, second) =>
-              first.name.localeCompare(second.name, language === "es" ? "es-ES" : "en-GB"),
+              first.name.localeCompare(
+                second.name,
+                language === "es" ? "es-ES" : "en-GB",
+              ),
             ),
       );
       setDraft(null);
@@ -325,20 +332,29 @@ export function ProfessionalServicesPanel({
   if (loading)
     return (
       <section className="bf-panel bf-service-management" aria-busy="true">
-        <p role="status">{language === "es" ? "Cargando servicios…" : "Loading services…"}</p>
+        <p role="status">
+          {language === "es" ? "Cargando servicios…" : "Loading services…"}
+        </p>
       </section>
     );
   if (!loaded) return null;
 
   return (
-    <section className="bf-panel bf-service-management" aria-labelledby="bf-service-management-title">
+    <section
+      className="bf-panel bf-service-management"
+      aria-labelledby="bf-service-management-title"
+    >
       <header className="bf-panel-heading">
         <div>
           <h2 id="bf-service-management-title">{labels.heading}</h2>
           <p>{labels.intro}</p>
         </div>
         {!draft && (
-          <button className="bf-button bf-button-primary" onClick={startCreate} type="button">
+          <button
+            className="bf-button bf-button-primary"
+            onClick={startCreate}
+            type="button"
+          >
             {labels.add}
           </button>
         )}
@@ -350,7 +366,9 @@ export function ProfessionalServicesPanel({
             <li className="bf-managed-service" key={service.id}>
               <div className="bf-managed-service-copy">
                 <strong>{service.name}</strong>
-                <span>{service.category} · {service.durationMinutes} min</span>
+                <span>
+                  {service.category} · {service.durationMinutes} min
+                </span>
                 <small>{service.qualificationProfessionName}</small>
                 {service.description && <p>{service.description}</p>}
               </div>
@@ -371,14 +389,21 @@ export function ProfessionalServicesPanel({
       ) : (
         <div className="bf-empty-note bf-service-empty">
           <strong>{labels.empty}</strong>
-          <button className="bf-button bf-button-primary" onClick={startCreate} type="button">
+          <button
+            className="bf-button bf-button-primary"
+            onClick={startCreate}
+            type="button"
+          >
             {labels.add}
           </button>
         </div>
       )}
 
       {draft && (
-        <form className="bf-service-editor" onSubmit={(event) => void saveService(event)}>
+        <form
+          className="bf-service-editor"
+          onSubmit={(event) => void saveService(event)}
+        >
           <div className="bf-service-editor-heading">
             <h3>{draft.id ? draft.name : labels.add}</h3>
             <button
@@ -396,7 +421,9 @@ export function ProfessionalServicesPanel({
                 id="bf-service-name"
                 maxLength={120}
                 minLength={3}
-                onChange={(event) => patchDraft({ name: event.currentTarget.value })}
+                onChange={(event) =>
+                  patchDraft({ name: event.currentTarget.value })
+                }
                 required
                 value={draft.name}
               />
@@ -407,7 +434,9 @@ export function ProfessionalServicesPanel({
                 id="bf-service-category"
                 maxLength={80}
                 minLength={2}
-                onChange={(event) => patchDraft({ category: event.currentTarget.value })}
+                onChange={(event) =>
+                  patchDraft({ category: event.currentTarget.value })
+                }
                 required
                 value={draft.category}
               />
@@ -419,7 +448,9 @@ export function ProfessionalServicesPanel({
               id="bf-service-description"
               maxLength={1200}
               minLength={10}
-              onChange={(event) => patchDraft({ description: event.currentTarget.value })}
+              onChange={(event) =>
+                patchDraft({ description: event.currentTarget.value })
+              }
               required
               rows={3}
               value={draft.description}
@@ -433,7 +464,9 @@ export function ProfessionalServicesPanel({
                   id="bf-service-price"
                   max="10000"
                   min="1"
-                  onChange={(event) => patchDraft({ priceEuros: event.currentTarget.value })}
+                  onChange={(event) =>
+                    patchDraft({ priceEuros: event.currentTarget.value })
+                  }
                   required
                   step="0.01"
                   type="number"
@@ -450,7 +483,9 @@ export function ProfessionalServicesPanel({
                 max="480"
                 min="10"
                 onChange={(event) =>
-                  patchDraft({ durationMinutes: Number(event.currentTarget.value) })
+                  patchDraft({
+                    durationMinutes: Number(event.currentTarget.value),
+                  })
                 }
                 required
                 type="number"
@@ -466,7 +501,7 @@ export function ProfessionalServicesPanel({
                     format: event.currentTarget.value as Draft["format"],
                     groupCapacity:
                       event.currentTarget.value === "group"
-                        ? draft.groupCapacity ?? 6
+                        ? (draft.groupCapacity ?? 6)
                         : null,
                   })
                 }
@@ -486,7 +521,9 @@ export function ProfessionalServicesPanel({
                   max="40"
                   min="2"
                   onChange={(event) =>
-                    patchDraft({ groupCapacity: Number(event.currentTarget.value) })
+                    patchDraft({
+                      groupCapacity: Number(event.currentTarget.value),
+                    })
                   }
                   required
                   type="number"
@@ -494,7 +531,9 @@ export function ProfessionalServicesPanel({
                 />
               </div>
               <div className="bf-field">
-                <label htmlFor="bf-service-class-activity">{labels.classActivity}</label>
+                <label htmlFor="bf-service-class-activity">
+                  {labels.classActivity}
+                </label>
                 <input
                   id="bf-service-class-activity"
                   maxLength={120}
@@ -539,7 +578,9 @@ export function ProfessionalServicesPanel({
               <select
                 id="bf-service-scope"
                 onChange={(event) =>
-                  patchDraft({ qualificationScopeCode: event.currentTarget.value })
+                  patchDraft({
+                    qualificationScopeCode: event.currentTarget.value,
+                  })
                 }
                 required
                 value={draft.qualificationScopeCode}
@@ -575,13 +616,17 @@ export function ProfessionalServicesPanel({
           </div>
           <div className="bf-form-row">
             <div className="bf-field">
-              <label htmlFor="bf-service-cancellation">{labels.cancellation}</label>
+              <label htmlFor="bf-service-cancellation">
+                {labels.cancellation}
+              </label>
               <input
                 id="bf-service-cancellation"
                 max="720"
                 min="0"
                 onChange={(event) =>
-                  patchDraft({ cancellationNoticeHours: Number(event.currentTarget.value) })
+                  patchDraft({
+                    cancellationNoticeHours: Number(event.currentTarget.value),
+                  })
                 }
                 required
                 type="number"
@@ -595,7 +640,9 @@ export function ProfessionalServicesPanel({
                 max="720"
                 min="0"
                 onChange={(event) =>
-                  patchDraft({ rescheduleNoticeHours: Number(event.currentTarget.value) })
+                  patchDraft({
+                    rescheduleNoticeHours: Number(event.currentTarget.value),
+                  })
                 }
                 required
                 type="number"
@@ -604,7 +651,11 @@ export function ProfessionalServicesPanel({
             </div>
           </div>
           <p className="bf-inline-notice">{labels.policyHint}</p>
-          <button className="bf-button bf-button-primary" disabled={saving} type="submit">
+          <button
+            className="bf-button bf-button-primary"
+            disabled={saving}
+            type="submit"
+          >
             {saving ? labels.saving : labels.save}
           </button>
         </form>

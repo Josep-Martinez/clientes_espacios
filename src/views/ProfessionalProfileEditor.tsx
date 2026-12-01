@@ -34,7 +34,11 @@ const clientChoices = [
   ],
   ["older_adults", "Personas mayores", "Older adults"],
   ["recreational_athletes", "Deportistas recreativos", "Recreational athletes"],
-  ["competitive_athletes", "Deportistas de competición", "Competitive athletes"],
+  [
+    "competitive_athletes",
+    "Deportistas de competición",
+    "Competitive athletes",
+  ],
 ] as const;
 
 const copy = {
@@ -45,7 +49,8 @@ const copy = {
     identity: "Presentación",
     headline: "Titular profesional",
     publicZone: "Zona aproximada que muestras",
-    publicZoneHint: "Indica una ciudad o zona; no compartas tu dirección particular.",
+    publicZoneHint:
+      "Indica una ciudad o zona; no compartas tu dirección particular.",
     bio: "Sobre tu forma de trabajar",
     specialties: "Especialidades",
     clients: "Personas a las que acompañas",
@@ -151,7 +156,10 @@ export function ProfessionalProfileEditor({
   const [spacesBusy, setSpacesBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const selectedSpaceIds = useMemo(
-    () => new Set(spaceOptions.filter((space) => space.linked).map((space) => space.id)),
+    () =>
+      new Set(
+        spaceOptions.filter((space) => space.linked).map((space) => space.id),
+      ),
     [spaceOptions],
   );
 
@@ -293,7 +301,10 @@ export function ProfessionalProfileEditor({
   const gallery = profile.media.filter((item) => item.kind === "gallery");
 
   return (
-    <section className="bf-panel bf-profile-editor" aria-labelledby="bf-profile-editor-title">
+    <section
+      className="bf-panel bf-profile-editor"
+      aria-labelledby="bf-profile-editor-title"
+    >
       <header className="bf-panel-heading">
         <div>
           <h2 id="bf-profile-editor-title">{labels.heading}</h2>
@@ -301,7 +312,10 @@ export function ProfessionalProfileEditor({
         </div>
       </header>
 
-      <form className="bf-profile-editor-form" onSubmit={(event) => void saveProfile(event)}>
+      <form
+        className="bf-profile-editor-form"
+        onSubmit={(event) => void saveProfile(event)}
+      >
         <section className="bf-profile-editor-section">
           <h3>{labels.identity}</h3>
           <div className="bf-field">
@@ -310,7 +324,9 @@ export function ProfessionalProfileEditor({
               id="bf-profile-headline"
               maxLength={120}
               minLength={2}
-              onChange={(event) => patch({ headline: event.currentTarget.value })}
+              onChange={(event) =>
+                patch({ headline: event.currentTarget.value })
+              }
               required
               value={profile.headline}
             />
@@ -333,7 +349,9 @@ export function ProfessionalProfileEditor({
               id="bf-profile-zone"
               maxLength={120}
               minLength={2}
-              onChange={(event) => patch({ publicZone: event.currentTarget.value })}
+              onChange={(event) =>
+                patch({ publicZone: event.currentTarget.value })
+              }
               required
               value={profile.publicZone}
             />
@@ -442,7 +460,9 @@ export function ProfessionalProfileEditor({
               <select
                 id="bf-profile-media-kind"
                 onChange={(event) =>
-                  setMediaKind(event.currentTarget.value as "avatar" | "gallery")
+                  setMediaKind(
+                    event.currentTarget.value as "avatar" | "gallery",
+                  )
                 }
                 value={mediaKind}
               >
@@ -473,12 +493,19 @@ export function ProfessionalProfileEditor({
           </div>
         </section>
 
-        <button className="bf-button bf-button-primary" disabled={saving} type="submit">
+        <button
+          className="bf-button bf-button-primary"
+          disabled={saving}
+          type="submit"
+        >
           {saving ? labels.saving : labels.saveProfile}
         </button>
       </form>
 
-      <section className="bf-profile-editor-section bf-profile-spaces" aria-labelledby="bf-profile-spaces-title">
+      <section
+        className="bf-profile-editor-section bf-profile-spaces"
+        aria-labelledby="bf-profile-spaces-title"
+      >
         <div className="bf-profile-section-heading">
           <div>
             <h3 id="bf-profile-spaces-title">{labels.gyms}</h3>
@@ -507,7 +534,9 @@ export function ProfessionalProfileEditor({
                   <strong>{space.name}</strong>
                   <small>{space.locationName}</small>
                 </span>
-                <small>{language === "es" ? "Asociación declarada" : "Declared link"}</small>
+                <small>
+                  {language === "es" ? "Asociación declarada" : "Declared link"}
+                </small>
               </label>
             ))}
           </fieldset>

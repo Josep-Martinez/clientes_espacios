@@ -126,13 +126,12 @@ export async function getCatalog(
     media,
     professionalSpaces,
     reviews,
-  ] =
-    await Promise.all([
-      pool.query<LocationRecord>(
-        "SELECT id,slug,name,is_online FROM buqfit.locations ORDER BY name",
-      ),
-      pool.query<ProfessionalRecord>(
-        `SELECT p.id,p.actor_id,a.display_name,p.slug,p.headline,p.bio,p.public_zone,p.public_location_id,p.rating,p.review_count,p.categories,
+  ] = await Promise.all([
+    pool.query<LocationRecord>(
+      "SELECT id,slug,name,is_online FROM buqfit.locations ORDER BY name",
+    ),
+    pool.query<ProfessionalRecord>(
+      `SELECT p.id,p.actor_id,a.display_name,p.slug,p.headline,p.bio,p.public_zone,p.public_location_id,p.rating,p.review_count,p.categories,
               p.years_experience,p.languages,p.specialties,p.client_groups,p.intro_video_url,
               COALESCE(pp.training_approach,'') AS training_approach
          FROM buqfit.professionals p JOIN buqfit.actors a ON a.id=p.actor_id
@@ -141,10 +140,10 @@ export async function getCatalog(
                        WHERE available.professional_id=p.id AND buqfit.is_service_eligible(available.id))
           AND ($1::text IS NULL OR concat_ws(' ',a.display_name,p.headline,p.bio,p.public_zone,array_to_string(p.categories,' ')) ILIKE $1)
         ORDER BY p.rating DESC,a.display_name LIMIT 100`,
-        [pattern],
-      ),
-      pool.query<ServiceRecord>(
-        `SELECT s.id,s.professional_id,a.display_name AS professional_name,p.headline AS professional_headline,
+      [pattern],
+    ),
+    pool.query<ServiceRecord>(
+      `SELECT s.id,s.professional_id,a.display_name AS professional_name,p.headline AS professional_headline,
               p.public_zone AS professional_zone,p.rating AS professional_rating,
               s.name,s.category,s.description,s.service_format,s.duration_minutes,s.price_cents,
               s.modalities,s.required_equipment,s.group_capacity,s.class_activity,
@@ -160,26 +159,26 @@ export async function getCatalog(
         WHERE buqfit.is_service_eligible(s.id)
           AND ($1::text IS NULL OR concat_ws(' ',s.name,s.category,s.description,a.display_name) ILIKE $1)
         ORDER BY s.name LIMIT 100`,
-        [pattern],
-      ),
-      pool.query<SpaceRecord>(
-        `SELECT s.id,s.name,s.slug,s.kind,s.location_id,s.capacity,s.equipment,s.amenities,s.description,s.price_per_occurrence_cents
+      [pattern],
+    ),
+    pool.query<SpaceRecord>(
+      `SELECT s.id,s.name,s.slug,s.kind,s.location_id,s.capacity,s.equipment,s.amenities,s.description,s.price_per_occurrence_cents
          FROM buqfit.spaces s JOIN buqfit.locations l ON l.id=s.location_id
         WHERE $1::text IS NULL OR concat_ws(' ',s.name,s.kind,s.description,l.name,array_to_string(s.equipment,' ')) ILIKE $1
         ORDER BY s.kind,s.name LIMIT 100`,
-        [pattern],
-      ),
-      pool.query<{
-        professional_id: string;
-        kind: "enabling" | "complementary";
-        title: string;
-        profession_name: string | null;
-        qualification_scope_code: string | null;
-        territory_code: string;
-        status: "declared" | "verified" | "example";
-        declaration_date: string | null;
-      }>(
-        `SELECT c.professional_id,c.credential_kind AS kind,c.qualification_scope_code,c.territory_code,
+      [pattern],
+    ),
+    pool.query<{
+      professional_id: string;
+      kind: "enabling" | "complementary";
+      title: string;
+      profession_name: string | null;
+      qualification_scope_code: string | null;
+      territory_code: string;
+      status: "declared" | "verified" | "example";
+      declaration_date: string | null;
+    }>(
+      `SELECT c.professional_id,c.credential_kind AS kind,c.qualification_scope_code,c.territory_code,
               COALESCE(r.qualification_name,c.title) AS title,r.profession_name,
               CASE WHEN c.review_note LIKE 'Revisión de ejemplo%' THEN 'example'
                    WHEN c.status='verified' THEN 'verified'
@@ -210,41 +209,41 @@ export async function getCatalog(
             )
           )
         ORDER BY c.created_at DESC`,
-      ),
-      pool.query<{
-        id: string;
-        professional_id: string;
-        media_kind: "avatar" | "gallery";
-        position: number;
-      }>(
-        `SELECT id,professional_id,media_kind,position
+    ),
+    pool.query<{
+      id: string;
+      professional_id: string;
+      media_kind: "avatar" | "gallery";
+      position: number;
+    }>(
+      `SELECT id,professional_id,media_kind,position
            FROM buqfit.professional_media ORDER BY position,created_at`,
-      ),
-      pool.query<{
-        professional_id: string;
-        id: string;
-        name: string;
-        location_name: string;
-      }>(
-        `SELECT ps.professional_id,s.id,s.name,l.name AS location_name
+    ),
+    pool.query<{
+      professional_id: string;
+      id: string;
+      name: string;
+      location_name: string;
+    }>(
+      `SELECT ps.professional_id,s.id,s.name,l.name AS location_name
            FROM buqfit.professional_spaces ps
            JOIN buqfit.spaces s ON s.id=ps.space_id
            JOIN buqfit.locations l ON l.id=s.location_id
           WHERE s.kind='gym' ORDER BY s.name`,
-      ),
-      pool.query<{
-        professional_id: string;
-        rating: number;
-        body: string;
-        created_at: Date;
-      }>(
-        `SELECT professional_id,rating,body,created_at FROM (
+    ),
+    pool.query<{
+      professional_id: string;
+      rating: number;
+      body: string;
+      created_at: Date;
+    }>(
+      `SELECT professional_id,rating,body,created_at FROM (
            SELECT professional_id,rating,body,created_at,
                   row_number() OVER (PARTITION BY professional_id ORDER BY created_at DESC) AS position
              FROM buqfit.professional_reviews
          ) recent WHERE position<=5 ORDER BY created_at DESC`,
-      ),
-    ]);
+    ),
+  ]);
   const professionalData = professionals.rows.map((row) => ({
     id: row.id,
     slug: row.slug,
@@ -268,17 +267,16 @@ export async function getCatalog(
     specialties: row.specialties,
     clientGroups: row.client_groups,
     introVideoUrl: row.intro_video_url,
-    profileImageUrl:
-      media.rows
-        .find(
-          (item) =>
-            item.professional_id === row.id && item.media_kind === "avatar",
-        )
-        ? `/api/public/professional-media/${media.rows.find(
+    profileImageUrl: media.rows.find(
+      (item) => item.professional_id === row.id && item.media_kind === "avatar",
+    )
+      ? `/api/public/professional-media/${
+          media.rows.find(
             (item) =>
               item.professional_id === row.id && item.media_kind === "avatar",
-          )?.id}`
-        : null,
+          )?.id
+        }`
+      : null,
     gallery: media.rows
       .filter(
         (item) =>

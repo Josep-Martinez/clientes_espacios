@@ -256,7 +256,8 @@ export function AgendaView({
       });
       onFeedback({
         kind: "success",
-        message: "Gracias. Tu reseña se ha publicado con la reserva verificada.",
+        message:
+          "Gracias. Tu reseña se ha publicado con la reserva verificada.",
       });
       setReviewingOccurrenceId(null);
       setReviewBody("");
@@ -265,7 +266,9 @@ export function AgendaView({
       onFeedback({
         kind: "error",
         message:
-          error instanceof Error ? error.message : "No se pudo publicar la reseña.",
+          error instanceof Error
+            ? error.message
+            : "No se pudo publicar la reseña.",
       });
     } finally {
       setBusyId(null);
@@ -661,7 +664,9 @@ export function AgendaView({
                     void sendReview(selectedEvent);
                   }}
                 >
-                  <label htmlFor={`bf-review-rating-${selectedEvent.occurrenceId}`}>
+                  <label
+                    htmlFor={`bf-review-rating-${selectedEvent.occurrenceId}`}
+                  >
                     Puntuación
                   </label>
                   <select
@@ -677,21 +682,26 @@ export function AgendaView({
                       </option>
                     ))}
                   </select>
-                  <label htmlFor={`bf-review-body-${selectedEvent.occurrenceId}`}>
+                  <label
+                    htmlFor={`bf-review-body-${selectedEvent.occurrenceId}`}
+                  >
                     Cuéntale a otras personas cómo fue la sesión
                   </label>
                   <textarea
                     id={`bf-review-body-${selectedEvent.occurrenceId}`}
                     maxLength={1200}
                     minLength={10}
-                    onChange={(event) => setReviewBody(event.currentTarget.value)}
+                    onChange={(event) =>
+                      setReviewBody(event.currentTarget.value)
+                    }
                     placeholder="Comparte una opinión útil y respetuosa…"
                     required
                     value={reviewBody}
                   />
                   <div className="bf-request-actions">
                     <small>
-                      Se mostrará como “Cliente verificado”, sin publicar tu nombre.
+                      Se mostrará como “Cliente verificado”, sin publicar tu
+                      nombre.
                     </small>
                     <button
                       className="bf-button bf-button-primary bf-small"

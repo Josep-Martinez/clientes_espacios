@@ -107,8 +107,12 @@ const serviceInputSchema = {
       maxItems: 20,
       items: { type: "string", maxLength: 60 },
     },
-    groupCapacity: { anyOf: [{ type: "integer", minimum: 2, maximum: 40 }, { type: "null" }] },
-    classActivity: { anyOf: [{ type: "string", maxLength: 120 }, { type: "null" }] },
+    groupCapacity: {
+      anyOf: [{ type: "integer", minimum: 2, maximum: 40 }, { type: "null" }],
+    },
+    classActivity: {
+      anyOf: [{ type: "string", maxLength: 120 }, { type: "null" }],
+    },
     qualificationScopeCode: { type: "string", minLength: 2, maxLength: 100 },
     preparationNotes: { type: "string", maxLength: 500 },
     cancellationNoticeHours: { type: "integer", minimum: 0, maximum: 720 },
@@ -1006,21 +1010,19 @@ export function createApp(pool: Pool, config: ServerConfig): FastifyInstance {
       },
     },
     async (request, reply) =>
-      reply
-        .code(201)
-        .send(
-          success(
-            await createProfessionalReview(
-              pool,
-              actor(request),
-              request.body as {
-                bookingOccurrenceId: string;
-                rating: number;
-                body: string;
-              },
-            ),
+      reply.code(201).send(
+        success(
+          await createProfessionalReview(
+            pool,
+            actor(request),
+            request.body as {
+              bookingOccurrenceId: string;
+              rating: number;
+              body: string;
+            },
           ),
         ),
+      ),
   );
 
   app.get("/api/professional/credentials", async (request) =>

@@ -18,12 +18,7 @@ const CLIENT_GROUPS = [
   "recreational_athletes",
   "competitive_athletes",
 ] as const;
-const BOOKING_MODES: readonly BookingMode[] = [
-  "room",
-  "gym",
-  "home",
-  "online",
-];
+const BOOKING_MODES: readonly BookingMode[] = ["room", "gym", "home", "online"];
 
 type MediaKind = "avatar" | "gallery";
 type ServiceInput = {
@@ -76,15 +71,27 @@ function safeVideoUrl(value: string | null): string | null {
   try {
     url = new URL(value.trim());
   } catch {
-    throw new ApiError(422, "El enlace de vídeo no es válido.", "invalid_video_url");
+    throw new ApiError(
+      422,
+      "El enlace de vídeo no es válido.",
+      "invalid_video_url",
+    );
   }
   if (
     url.protocol !== "https:" ||
-    !["youtube.com", "www.youtube.com", "youtu.be", "vimeo.com", "www.vimeo.com"].includes(
-      url.hostname.toLowerCase(),
-    )
+    ![
+      "youtube.com",
+      "www.youtube.com",
+      "youtu.be",
+      "vimeo.com",
+      "www.vimeo.com",
+    ].includes(url.hostname.toLowerCase())
   )
-    throw new ApiError(422, "Usa un enlace HTTPS de YouTube o Vimeo.", "invalid_video_url");
+    throw new ApiError(
+      422,
+      "Usa un enlace HTTPS de YouTube o Vimeo.",
+      "invalid_video_url",
+    );
   return url.toString();
 }
 
@@ -133,7 +140,8 @@ export async function getProfessionalProfile(
     ),
   ]);
   const row = profile.rows[0];
-  if (!row) throw new ApiError(404, "Perfil no encontrado.", "profile_not_found");
+  if (!row)
+    throw new ApiError(404, "Perfil no encontrado.", "profile_not_found");
   const mediaItems = media.rows.map((item) => ({
     id: item.id,
     kind: item.media_kind,
@@ -191,7 +199,7 @@ export async function updateProfessionalProfile(
     throw new ApiError(422, "Revisa los datos del perfil.", "invalid_profile");
   const videoUrl = safeVideoUrl(input.introVideoUrl);
   const saved = await pool.query(
-      `UPDATE buqfit.professionals
+    `UPDATE buqfit.professionals
         SET headline=$2,bio=$3,public_zone=$4,specialties=$5::text[],client_groups=$6::text[],intro_video_url=$7
       WHERE id=$1`,
     [
@@ -254,7 +262,11 @@ export async function replaceProfessionalSpaces(
         [spaceIds],
       );
       if (available.rows[0].total !== spaceIds.length)
-        throw new ApiError(422, "Solo puedes vincular gimnasios activos.", "invalid_spaces");
+        throw new ApiError(
+          422,
+          "Solo puedes vincular gimnasios activos.",
+          "invalid_spaces",
+        );
     }
     await client.query(
       "DELETE FROM buqfit.professional_spaces WHERE professional_id=$1",
@@ -276,18 +288,30 @@ function normalizeService(input: ServiceInput): ServiceInput {
   const preparationNotes = cleanText(input.preparationNotes);
   const classActivity = input.classActivity?.trim() || null;
   if (
-    name.length < 3 || name.length > 120 ||
-    category.length < 2 || category.length > 80 ||
-    description.length < 10 || description.length > 1200 ||
+    name.length < 3 ||
+    name.length > 120 ||
+    category.length < 2 ||
+    category.length > 80 ||
+    description.length < 10 ||
+    description.length > 1200 ||
     preparationNotes.length > 500 ||
     !["individual", "group"].includes(input.format) ||
-    !Number.isInteger(input.durationMinutes) || input.durationMinutes < 10 || input.durationMinutes > 480 ||
-    !Number.isInteger(input.priceCents) || input.priceCents < 100 || input.priceCents > 1_000_000 ||
-    !Array.isArray(input.modalities) || input.modalities.length < 1 || input.modalities.length > 4 ||
+    !Number.isInteger(input.durationMinutes) ||
+    input.durationMinutes < 10 ||
+    input.durationMinutes > 480 ||
+    !Number.isInteger(input.priceCents) ||
+    input.priceCents < 100 ||
+    input.priceCents > 1_000_000 ||
+    !Array.isArray(input.modalities) ||
+    input.modalities.length < 1 ||
+    input.modalities.length > 4 ||
     new Set(input.modalities).size !== input.modalities.length ||
     input.modalities.some((mode) => !BOOKING_MODES.includes(mode)) ||
-    !Array.isArray(input.requiredEquipment) || input.requiredEquipment.length > 20 ||
-    input.requiredEquipment.some((item) => typeof item !== "string" || item.trim().length > 60) ||
+    !Array.isArray(input.requiredEquipment) ||
+    input.requiredEquipment.length > 20 ||
+    input.requiredEquipment.some(
+      (item) => typeof item !== "string" || item.trim().length > 60,
+    ) ||
     (input.format === "individual" && input.groupCapacity !== null) ||
     (input.format === "group" &&
       (input.groupCapacity === null ||
@@ -297,17 +321,27 @@ function normalizeService(input: ServiceInput): ServiceInput {
     (classActivity !== null && classActivity.length > 120) ||
     input.qualificationScopeCode.trim().length < 2 ||
     input.qualificationScopeCode.length > 100 ||
-    !Number.isInteger(input.cancellationNoticeHours) || input.cancellationNoticeHours < 0 || input.cancellationNoticeHours > 720 ||
-    !Number.isInteger(input.rescheduleNoticeHours) || input.rescheduleNoticeHours < 0 || input.rescheduleNoticeHours > 720
+    !Number.isInteger(input.cancellationNoticeHours) ||
+    input.cancellationNoticeHours < 0 ||
+    input.cancellationNoticeHours > 720 ||
+    !Number.isInteger(input.rescheduleNoticeHours) ||
+    input.rescheduleNoticeHours < 0 ||
+    input.rescheduleNoticeHours > 720
   )
-    throw new ApiError(422, "Revisa los datos y el precio del servicio.", "invalid_service");
+    throw new ApiError(
+      422,
+      "Revisa los datos y el precio del servicio.",
+      "invalid_service",
+    );
   return {
     ...input,
     name,
     category,
     description,
     preparationNotes,
-    requiredEquipment: input.requiredEquipment.map((item) => item.trim()).filter(Boolean),
+    requiredEquipment: input.requiredEquipment
+      .map((item) => item.trim())
+      .filter(Boolean),
     classActivity,
   };
 }
@@ -365,7 +399,7 @@ export async function getProfessionalServices(
 ): Promise<Array<Record<string, unknown>>> {
   const professionalId = requireProfessional(actor);
   const result = await pool.query(
-      `SELECT s.id,s.slug,s.name,s.category,s.description,s.service_format,s.duration_minutes,s.price_cents,
+    `SELECT s.id,s.slug,s.name,s.category,s.description,s.service_format,s.duration_minutes,s.price_cents,
             s.modalities,s.required_equipment,s.group_capacity,s.class_activity,s.qualification_scope_code,
             s.territory_code,r.profession_name AS qualification_profession_name,
             s.preparation_notes,s.cancellation_notice_hours,s.reschedule_notice_hours
@@ -390,7 +424,11 @@ async function ensureQualificationScope(
     [scopeCode],
   );
   if (!result.rowCount)
-    throw new ApiError(422, "La profesión seleccionada no tiene reglas activas para este territorio.", "invalid_qualification_scope");
+    throw new ApiError(
+      422,
+      "La profesión seleccionada no tiene reglas activas para este territorio.",
+      "invalid_qualification_scope",
+    );
 }
 
 function slugFromName(value: string): string {
@@ -529,7 +567,11 @@ export async function uploadProfessionalImage(
   const professionalId = requireProfessional(actor);
   const contentType = detectImageType(bytes);
   if (!contentType || bytes.length < 1 || bytes.length > 4 * 1024 * 1024)
-    throw new ApiError(422, "Sube una imagen JPG, PNG o WebP de hasta 4 MB.", "invalid_profile_image");
+    throw new ApiError(
+      422,
+      "Sube una imagen JPG, PNG o WebP de hasta 4 MB.",
+      "invalid_profile_image",
+    );
   const name = safeFileName(fileName);
   const result = await inTransaction(pool, async (client) => {
     if (kind === "avatar") {
@@ -543,7 +585,11 @@ export async function uploadProfessionalImage(
         [professionalId],
       );
       if (count.rows[0].total >= 6)
-        throw new ApiError(422, "La galería admite hasta 6 imágenes.", "gallery_limit_reached");
+        throw new ApiError(
+          422,
+          "La galería admite hasta 6 imágenes.",
+          "gallery_limit_reached",
+        );
     }
     const position =
       kind === "avatar"
@@ -616,10 +662,24 @@ export async function createProfessionalReview(
   input: { bookingOccurrenceId: string; rating: number; body: string },
 ): Promise<Record<string, unknown>> {
   if (!actor.roles.includes("client"))
-    throw new ApiError(403, "Solo un cliente puede publicar una reseña.", "client_role_required");
+    throw new ApiError(
+      403,
+      "Solo un cliente puede publicar una reseña.",
+      "client_role_required",
+    );
   const body = cleanText(input.body);
-  if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5 || body.length < 10 || body.length > 1200)
-    throw new ApiError(422, "La valoración debe tener de 1 a 5 estrellas y un texto de 10 a 1200 caracteres.", "invalid_review");
+  if (
+    !Number.isInteger(input.rating) ||
+    input.rating < 1 ||
+    input.rating > 5 ||
+    body.length < 10 ||
+    body.length > 1200
+  )
+    throw new ApiError(
+      422,
+      "La valoración debe tener de 1 a 5 estrellas y un texto de 10 a 1200 caracteres.",
+      "invalid_review",
+    );
   return inTransaction(pool, async (client) => {
     const booking = await client.query<{
       professional_id: string;
@@ -636,18 +696,36 @@ export async function createProfessionalReview(
     const row = booking.rows[0];
     if (!row)
       throw new ApiError(404, "Reserva no encontrada.", "booking_not_found");
-    if (row.order_status !== "paid" || row.status !== "confirmed" || row.ends_at.getTime() >= Date.now())
-      throw new ApiError(409, "Solo puedes valorar una sesión completada y no cancelada.", "review_not_eligible");
+    if (
+      row.order_status !== "paid" ||
+      row.status !== "confirmed" ||
+      row.ends_at.getTime() >= Date.now()
+    )
+      throw new ApiError(
+        409,
+        "Solo puedes valorar una sesión completada y no cancelada.",
+        "review_not_eligible",
+      );
     const existing = await client.query(
       "SELECT 1 FROM buqfit.professional_reviews WHERE booking_occurrence_id=$1",
       [input.bookingOccurrenceId],
     );
     if (existing.rowCount)
-      throw new ApiError(409, "Ya has valorado esta sesión.", "review_already_exists");
+      throw new ApiError(
+        409,
+        "Ya has valorado esta sesión.",
+        "review_already_exists",
+      );
     const result = await client.query<{ id: string; created_at: Date }>(
       `INSERT INTO buqfit.professional_reviews(professional_id,booking_occurrence_id,client_actor_id,rating,body)
        VALUES($1,$2,$3,$4,$5) RETURNING id,created_at`,
-      [row.professional_id, input.bookingOccurrenceId, actor.actorId, input.rating, body],
+      [
+        row.professional_id,
+        input.bookingOccurrenceId,
+        actor.actorId,
+        input.rating,
+        body,
+      ],
     );
     await client.query(
       `UPDATE buqfit.professionals

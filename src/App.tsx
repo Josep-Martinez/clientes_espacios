@@ -128,7 +128,10 @@ function professionalTagLabel(value: string): string {
     ],
     older_adults: ["Personas mayores", "Older adults"],
     recreational_athletes: ["Deportistas recreativos", "Recreational athletes"],
-    competitive_athletes: ["Deportistas de competición", "Competitive athletes"],
+    competitive_athletes: [
+      "Deportistas de competición",
+      "Competitive athletes",
+    ],
   };
   const pair = labels[value];
   return pair ? pair[english ? 1 : 0] : value;
@@ -1480,12 +1483,14 @@ function ExplorePage({
               const professional = catalog.professionals.find(
                 (candidate) => candidate.id === item.professionalId,
               );
-              const enablingCredentials = professional?.credentials.filter(
-                (credential) =>
-                  credential.kind === "enabling" &&
-                  credential.qualificationScopeCode === item.qualificationScopeCode &&
-                  credential.territoryCode === item.territoryCode,
-              ) ?? [];
+              const enablingCredentials =
+                professional?.credentials.filter(
+                  (credential) =>
+                    credential.kind === "enabling" &&
+                    credential.qualificationScopeCode ===
+                      item.qualificationScopeCode &&
+                    credential.territoryCode === item.territoryCode,
+                ) ?? [];
               const complementaryCredentials =
                 professional?.credentials.filter(
                   (credential) => credential.kind === "complementary",
@@ -1563,7 +1568,10 @@ function ExplorePage({
                                 : "Gimnasios declarados por el profesional: "}
                             </strong>
                             {professional.spaces
-                              .map((space) => `${space.name} · ${space.locationName}`)
+                              .map(
+                                (space) =>
+                                  `${space.name} · ${space.locationName}`,
+                              )
                               .join("; ")}
                           </p>
                         )}
@@ -1580,11 +1588,14 @@ function ExplorePage({
                           </a>
                         )}
                         {professional.gallery.length > 0 && (
-                          <div className="bf-service-gallery" aria-label={
-                            document.documentElement.lang.startsWith("en")
-                              ? "Trainer gallery"
-                              : "Galería del profesional"
-                          }>
+                          <div
+                            className="bf-service-gallery"
+                            aria-label={
+                              document.documentElement.lang.startsWith("en")
+                                ? "Trainer gallery"
+                                : "Galería del profesional"
+                            }
+                          >
                             {professional.gallery.slice(0, 3).map((photo) => (
                               <img key={photo.id} src={photo.url} alt="" />
                             ))}
@@ -1596,27 +1607,35 @@ function ExplorePage({
                               ? `Profession for this service: ${item.qualificationProfessionName}`
                               : `Profesión aplicable a este servicio: ${item.qualificationProfessionName}`}
                           </strong>
-                          {enablingCredentials.map((credential, credentialIndex) => (
-                            <span
-                              className="bf-public-credential"
-                              key={`${credential.title}-${credentialIndex}`}
-                            >
-                              <strong>{credential.title}</strong>
-                              <small>
-                                {credential.status === "example"
-                                  ? document.documentElement.lang.startsWith("en")
-                                    ? "Local demo review"
-                                    : "Revisión de ejemplo local"
-                                  : credential.status === "verified"
-                                    ? document.documentElement.lang.startsWith("en")
-                                      ? "Reviewed by BuqFit"
-                                      : "Revisada por BuqFit"
-                                    : document.documentElement.lang.startsWith("en")
-                                      ? "Declared by the professional"
-                                      : "Declarada por el profesional"}
-                              </small>
-                            </span>
-                          ))}
+                          {enablingCredentials.map(
+                            (credential, credentialIndex) => (
+                              <span
+                                className="bf-public-credential"
+                                key={`${credential.title}-${credentialIndex}`}
+                              >
+                                <strong>{credential.title}</strong>
+                                <small>
+                                  {credential.status === "example"
+                                    ? document.documentElement.lang.startsWith(
+                                        "en",
+                                      )
+                                      ? "Local demo review"
+                                      : "Revisión de ejemplo local"
+                                    : credential.status === "verified"
+                                      ? document.documentElement.lang.startsWith(
+                                          "en",
+                                        )
+                                        ? "Reviewed by BuqFit"
+                                        : "Revisada por BuqFit"
+                                      : document.documentElement.lang.startsWith(
+                                            "en",
+                                          )
+                                        ? "Declared by the professional"
+                                        : "Declarada por el profesional"}
+                                </small>
+                              </span>
+                            ),
+                          )}
                         </div>
                         {complementaryCredentials.length > 0 && (
                           <div className="bf-public-credential-group">
@@ -1634,14 +1653,20 @@ function ExplorePage({
                                   <strong>{credential.title}</strong>
                                   <small>
                                     {credential.status === "example"
-                                      ? document.documentElement.lang.startsWith("en")
+                                      ? document.documentElement.lang.startsWith(
+                                          "en",
+                                        )
                                         ? "Local demo review"
                                         : "Revisión de ejemplo local"
                                       : credential.status === "verified"
-                                        ? document.documentElement.lang.startsWith("en")
+                                        ? document.documentElement.lang.startsWith(
+                                            "en",
+                                          )
                                           ? "Reviewed by BuqFit"
                                           : "Revisada por BuqFit"
-                                        : document.documentElement.lang.startsWith("en")
+                                        : document.documentElement.lang.startsWith(
+                                              "en",
+                                            )
                                           ? "Declared by the professional"
                                           : "Declarada por el profesional"}
                                   </small>
@@ -2014,24 +2039,33 @@ function ProfessionalPage({
           </div>
           {(professional?.clientGroups ?? []).length > 0 && (
             <p className="bf-professional-card-audience">
-              {professional?.clientGroups
-                .map(professionalTagLabel)
-                .join(" · ")}
+              {professional?.clientGroups.map(professionalTagLabel).join(" · ")}
             </p>
           )}
           <div className="bf-divider" />
           {(professional?.spaces ?? []).length > 0 && (
             <div className="bf-profile-linked-gyms">
-              <strong>{document.documentElement.lang === "en" ? "Works at" : "Entrena en"}</strong>
+              <strong>
+                {document.documentElement.lang === "en"
+                  ? "Works at"
+                  : "Entrena en"}
+              </strong>
               {professional?.spaces.map((space) => (
-                <span key={space.id}>{space.name} · {space.locationName}</span>
+                <span key={space.id}>
+                  {space.name} · {space.locationName}
+                </span>
               ))}
             </div>
           )}
           {(professional?.reviews ?? []).slice(0, 2).map((review, index) => (
-            <blockquote className="bf-profile-review-quote" key={`${review.createdAt}:${index}`}>
+            <blockquote
+              className="bf-profile-review-quote"
+              key={`${review.createdAt}:${index}`}
+            >
               <p>“{review.body}”</p>
-              <cite>{review.reviewerName} · {review.rating}/5</cite>
+              <cite>
+                {review.reviewerName} · {review.rating}/5
+              </cite>
             </blockquote>
           ))}
           <p className="bf-privacy-note">
