@@ -380,9 +380,12 @@ export default function App() {
           onClick={() => setPage("explore")}
           type="button"
         >
-          <span className="bf-brand-mark" aria-hidden="true">
-            B
-          </span>
+          <img
+            alt=""
+            aria-hidden="true"
+            className="bf-brand-mark"
+            src="/buqfit-mark.png"
+          />
           <span>BuqFit</span>
         </button>
         <nav aria-label="Navegación principal" className="bf-nav">
