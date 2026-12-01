@@ -89,7 +89,7 @@ api_url = "http://127.0.0.1"
 openai_api_key = "env(OPENAI_API_KEY)"
 
 # Email testing server. Local Auth emails stay on this machine and are visible in Mailpit.
-[local_smtp]
+[inbucket]
 enabled = true
 # Mailpit web interface and SMTP listener, kept on BuqFit's reserved local ports.
 port = 55434
