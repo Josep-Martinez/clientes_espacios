@@ -4,13 +4,13 @@ import {
   type ClientProfileData,
   type Location,
 } from "../api/buqfit.ts";
+import { useI18n } from "../i18n/index.tsx";
 
 type Feedback = {
   kind: "success" | "error" | "info";
   message: string;
 } | null;
 type ContactMethod = "email" | "phone";
-type Locale = "es" | "en";
 
 const copy = {
   es: {
@@ -91,14 +91,7 @@ const copy = {
   },
 } as const;
 
-function locale(): Locale {
-  if (typeof document === "undefined") return "en";
-  return document.documentElement.lang.toLowerCase().startsWith("es")
-    ? "es"
-    : "en";
-}
-
-function categoryLabel(category: string, language: Locale): string {
+function categoryLabel(category: string, language: "es" | "en"): string {
   return (
     copy[language].categories[
       category as keyof (typeof copy)["es"]["categories"]
@@ -129,7 +122,7 @@ export function ClientProfileEditor({
   onSaved: (profile: ClientProfileData) => void;
   onFeedback: (feedback: Feedback) => void;
 }) {
-  const language = locale();
+  const { language, errorMessage } = useI18n();
   const labels = copy[language];
   const [name, setName] = useState(profile.name);
   const [contactMethod, setContactMethod] = useState<ContactMethod>(
@@ -199,7 +192,7 @@ export function ClientProfileEditor({
       onSaved(saved);
       onFeedback({ kind: "success", message: labels.saved });
     } catch (error) {
-      const message = error instanceof Error ? error.message : labels.saveError;
+      const message = errorMessage(error);
       setFormError(message);
       onFeedback({ kind: "error", message });
     } finally {

@@ -4,6 +4,7 @@ import {
   type ProfessionalProfileData,
   type ProfessionalSpace,
 } from "../api/buqfit.ts";
+import { useI18n } from "../i18n/index.tsx";
 
 type Feedback = {
   kind: "success" | "error" | "info";
@@ -14,7 +15,6 @@ type SpaceOption = Pick<ProfessionalSpace, "id" | "name" | "locationName"> & {
   linked: boolean;
 };
 type MediaItem = ProfessionalProfileData["media"][number];
-type Locale = "es" | "en";
 
 const specialtyChoices = [
   ["strength", "Fuerza", "Strength"],
@@ -125,13 +125,6 @@ const copy = {
   },
 } as const;
 
-function locale(): Locale {
-  if (typeof document === "undefined") return "en";
-  return document.documentElement.lang.toLowerCase().startsWith("es")
-    ? "es"
-    : "en";
-}
-
 function validImage(file: File): boolean {
   return (
     ["image/jpeg", "image/png", "image/webp"].includes(file.type) &&
@@ -147,7 +140,7 @@ export function ProfessionalProfileEditor({
   onFeedback: (feedback: Feedback) => void;
   onCatalogRefresh: () => Promise<void>;
 }) {
-  const language = locale();
+  const { language, errorMessage } = useI18n();
   const labels = copy[language];
   const [profile, setProfile] = useState<ProfessionalProfileData | null>(null);
   const [spaceOptions, setSpaceOptions] = useState<SpaceOption[]>([]);
@@ -186,8 +179,8 @@ export function ProfessionalProfileEditor({
         setProfile(profileData);
         setSpaceOptions(spaces);
       })
-      .catch(() => {
-        if (active) onFeedback({ kind: "error", message: labels.loadError });
+      .catch((error: unknown) => {
+        if (active) onFeedback({ kind: "error", message: errorMessage(error) });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -195,7 +188,7 @@ export function ProfessionalProfileEditor({
     return () => {
       active = false;
     };
-  }, [labels.loadError, onFeedback]);
+  }, [errorMessage, onFeedback]);
 
   function patch(values: Partial<ProfessionalProfileData>): void {
     setProfile((current) => (current ? { ...current, ...values } : current));
@@ -233,8 +226,8 @@ export function ProfessionalProfileEditor({
       setProfile(saved);
       await onCatalogRefresh();
       onFeedback({ kind: "success", message: labels.saved });
-    } catch {
-      onFeedback({ kind: "error", message: labels.saveError });
+    } catch (error) {
+      onFeedback({ kind: "error", message: errorMessage(error) });
     } finally {
       setSaving(false);
     }
@@ -249,8 +242,8 @@ export function ProfessionalProfileEditor({
       setSpaceOptions(saved);
       await onCatalogRefresh();
       onFeedback({ kind: "success", message: labels.gymsSaved });
-    } catch {
-      onFeedback({ kind: "error", message: labels.saveError });
+    } catch (error) {
+      onFeedback({ kind: "error", message: errorMessage(error) });
     } finally {
       setSpacesBusy(false);
     }
@@ -272,8 +265,8 @@ export function ProfessionalProfileEditor({
       await loadProfile();
       await onCatalogRefresh();
       onFeedback({ kind: "success", message: labels.uploaded });
-    } catch {
-      onFeedback({ kind: "error", message: labels.imageError });
+    } catch (error) {
+      onFeedback({ kind: "error", message: errorMessage(error) });
     } finally {
       setMediaBusy(false);
     }
@@ -286,8 +279,8 @@ export function ProfessionalProfileEditor({
       await loadProfile();
       await onCatalogRefresh();
       onFeedback({ kind: "success", message: labels.removed });
-    } catch {
-      onFeedback({ kind: "error", message: labels.imageError });
+    } catch (error) {
+      onFeedback({ kind: "error", message: errorMessage(error) });
     } finally {
       setMediaBusy(false);
     }

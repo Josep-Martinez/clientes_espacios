@@ -4,6 +4,7 @@ import {
   type BookingMode,
   type ProfessionalService,
 } from "../api/buqfit.ts";
+import { useI18n } from "../i18n/index.tsx";
 
 type Feedback = {
   kind: "success" | "error" | "info";
@@ -142,13 +143,6 @@ const copy = {
   },
 } as const;
 
-function currentLocale(): Locale {
-  if (typeof document === "undefined") return "en";
-  return document.documentElement.lang.toLowerCase().startsWith("es")
-    ? "es"
-    : "en";
-}
-
 function toDraft(
   service: ProfessionalService,
   id: string | null = service.id,
@@ -194,13 +188,6 @@ function emptyDraft(scopeCode: string): Draft {
   };
 }
 
-function priceLabel(priceCents: number, language: Locale): string {
-  return new Intl.NumberFormat(language === "es" ? "es-ES" : "en-GB", {
-    style: "currency",
-    currency: "EUR",
-  }).format(priceCents / 100);
-}
-
 function qualificationScopeLabel(code: string, language: Locale): string {
   const labels: Record<string, [string, string]> = {
     physical_preparation: [
@@ -242,7 +229,7 @@ export function ProfessionalServicesPanel({
   onFeedback: (feedback: Feedback) => void;
   onCatalogRefresh: () => Promise<void>;
 }) {
-  const language = currentLocale();
+  const { language, formatMoney, formatNumber, errorMessage } = useI18n();
   const labels = copy[language];
   const [services, setServices] = useState<ProfessionalService[]>([]);
   const [options, setOptions] = useState<QualificationOption[]>([]);
@@ -279,8 +266,8 @@ export function ProfessionalServicesPanel({
         setOptions(qualificationOptions);
         setLoaded(true);
       })
-      .catch(() => {
-        if (active) onFeedback({ kind: "error", message: labels.loadError });
+      .catch((error: unknown) => {
+        if (active) onFeedback({ kind: "error", message: errorMessage(error) });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -288,7 +275,7 @@ export function ProfessionalServicesPanel({
     return () => {
       active = false;
     };
-  }, [labels.loadError, onFeedback]);
+  }, [errorMessage, onFeedback]);
 
   function patchDraft(values: Partial<Draft>): void {
     setDraft((current) => (current ? { ...current, ...values } : current));
@@ -359,8 +346,8 @@ export function ProfessionalServicesPanel({
         kind: "success",
         message: draft.id ? labels.saved : labels.created,
       });
-    } catch {
-      onFeedback({ kind: "error", message: labels.saveError });
+    } catch (error) {
+      onFeedback({ kind: "error", message: errorMessage(error) });
     } finally {
       setSaving(false);
     }
@@ -413,7 +400,8 @@ export function ProfessionalServicesPanel({
               <div className="bf-managed-service-copy">
                 <strong>{service.name}</strong>
                 <span>
-                  {service.category} · {service.durationMinutes} min
+                  {service.category} · {formatNumber(service.durationMinutes)}{" "}
+                  min
                 </span>
                 <small>
                   {professionLabel(
@@ -429,7 +417,7 @@ export function ProfessionalServicesPanel({
                 {service.description && <p>{service.description}</p>}
               </div>
               <div className="bf-managed-service-price">
-                <strong>{priceLabel(service.priceCents, language)}</strong>
+                <strong>{formatMoney(service.priceCents)}</strong>
                 <small>
                   {service.format === "group"
                     ? labels.pricePerPerson

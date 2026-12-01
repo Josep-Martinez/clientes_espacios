@@ -1,4 +1,5 @@
 import type { DemoProfessional, DemoService } from "./models.ts";
+import { activeUiLocale } from "../i18n/core.ts";
 
 export interface PublicServiceResult {
   professional: Pick<
@@ -22,11 +23,13 @@ export function searchServices(input: {
   format: "individual" | "group" | "all";
   areaLocationId: string;
   maxAreaDistanceKm: number;
+  locale?: string;
   professionals: DemoProfessional[];
   services: DemoService[];
   distanceKm: (from: string, to: string) => number;
 }): PublicServiceResult[] {
-  const query = input.query.trim().toLocaleLowerCase("es-ES");
+  const locale = input.locale ?? activeUiLocale();
+  const query = input.query.trim().toLocaleLowerCase(locale);
 
   return input.services.flatMap((service) => {
     if (input.format !== "all" && service.format !== input.format) return [];
@@ -54,7 +57,7 @@ export function searchServices(input: {
         ...professional.categories,
       ]
         .join(" ")
-        .toLocaleLowerCase("es-ES")
+        .toLocaleLowerCase(locale)
         .includes(query);
 
     if (!nearArea || !matchesQuery) return [];

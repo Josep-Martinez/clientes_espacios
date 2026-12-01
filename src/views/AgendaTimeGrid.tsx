@@ -1,5 +1,6 @@
 import type { AgendaEvent } from "../api/buqfit.ts";
 import type { CalendarDay, CalendarViewMode } from "../domain/calendar.ts";
+import { useI18n } from "../i18n/index.tsx";
 
 const PIXELS_PER_HOUR = 72;
 const EMPTY_DAY_START_HOUR = 8;
@@ -37,14 +38,31 @@ function eventEndMinutes(event: AgendaEvent): number {
   return Math.min(24 * 60, end <= start ? 24 * 60 : end);
 }
 
-function calendarHourLabel(hour: number): string {
-  return `${String(hour).padStart(2, "0")}:00`;
+function calendarHourLabel(hour: number, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(2000, 0, 1, hour));
 }
 
-function formatDay(value: string, options: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat("es-ES", options).format(
+function formatDay(
+  value: string,
+  options: Intl.DateTimeFormatOptions,
+  locale: string,
+): string {
+  return new Intl.DateTimeFormat(locale, options).format(
     new Date(`${value}T12:00:00`),
   );
+}
+
+function formatWallTime(value: string, locale: string): string {
+  const [hours = 0, minutes = 0] = value.slice(0, 5).split(":").map(Number);
+  return new Intl.DateTimeFormat(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(2000, 0, 1, hours, minutes));
 }
 
 function getVisibleHours(events: AgendaEvent[]): number[] {
@@ -136,6 +154,8 @@ export function AgendaTimeGrid({
   onSelectDate,
   onSelectEvent,
 }: AgendaTimeGridProps) {
+  const { language, t } = useI18n();
+  const locale = language === "en" ? "en-GB" : "es-ES";
   const visibleDays =
     mode === "day" ? days.filter((day) => day.date === selectedDate) : days;
   const visibleDates = new Set(visibleDays.map((day) => day.date));
@@ -151,18 +171,24 @@ export function AgendaTimeGrid({
           <span className="agenda-time-grid-corner" aria-hidden="true" />
           {visibleDays.map((day) => (
             <button
-              aria-label={`Ver ${formatDay(day.date, {
-                weekday: "long",
-                day: "numeric",
-                month: "long",
-              })}`}
+              aria-label={t("Ver {date}", {
+                date: formatDay(
+                  day.date,
+                  {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                  },
+                  locale,
+                ),
+              })}
               aria-pressed={day.date === selectedDate}
               className={`agenda-time-day-heading${day.isToday ? " is-today" : ""}${day.date === selectedDate ? " is-selected" : ""}`}
               key={day.date}
               onClick={() => onSelectDate(day.date)}
               type="button"
             >
-              <span>{formatDay(day.date, { weekday: "short" })}</span>
+              <span>{formatDay(day.date, { weekday: "short" }, locale)}</span>
               <strong>{day.day}</strong>
             </button>
           ))}
@@ -176,7 +202,7 @@ export function AgendaTimeGrid({
                 key={hour}
                 style={{ top: index * PIXELS_PER_HOUR }}
               >
-                {calendarHourLabel(hour)}
+                {calendarHourLabel(hour, locale)}
               </span>
             ))}
           </div>
@@ -195,11 +221,15 @@ export function AgendaTimeGrid({
 
               return (
                 <div
-                  aria-label={formatDay(day.date, {
-                    weekday: "long",
-                    day: "numeric",
-                    month: "long",
-                  })}
+                  aria-label={formatDay(
+                    day.date,
+                    {
+                      weekday: "long",
+                      day: "numeric",
+                      month: "long",
+                    },
+                    locale,
+                  )}
                   className={`agenda-time-day-column${day.isToday ? " is-today" : ""}`}
                   key={day.date}
                   role="group"
@@ -222,14 +252,14 @@ export function AgendaTimeGrid({
                     const isSelected = event.occurrenceId === selectedEventId;
                     const status =
                       event.status === "confirmed"
-                        ? "Confirmada"
+                        ? t("Confirmada")
                         : event.status === "cancelled"
-                          ? "Cancelada"
-                          : "Pendiente";
+                          ? t("Cancelada")
+                          : t("Pendiente");
 
                     return (
                       <button
-                        aria-label={`${event.start}–${event.end}, ${counterpart}, ${event.serviceName}, ${status}`}
+                        aria-label={`${formatWallTime(event.start, locale)}–${formatWallTime(event.end, locale)}, ${counterpart}, ${event.serviceName}, ${status}`}
                         aria-pressed={isSelected}
                         className={`agenda-grid-event is-${event.status}${isSelected ? " is-selected" : ""}`}
                         key={event.occurrenceId}
@@ -243,7 +273,8 @@ export function AgendaTimeGrid({
                         type="button"
                       >
                         <time>
-                          {event.start}–{event.end}
+                          {formatWallTime(event.start, locale)}–
+                          {formatWallTime(event.end, locale)}
                         </time>
                         <strong>{counterpart}</strong>
                         <small>{event.serviceName}</small>
@@ -252,7 +283,7 @@ export function AgendaTimeGrid({
                   })}
                   {!dayEvents.length && (
                     <span className="agenda-time-empty-label">
-                      Sin reservas
+                      {t("Sin reservas")}
                     </span>
                   )}
                 </div>

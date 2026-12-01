@@ -1,3 +1,5 @@
+import { activeUiLanguage, errorMessage } from "../i18n/core.ts";
+
 export type BuqFitRole =
   "client" | "professional" | "space_manager" | "credential_reviewer";
 export type BookingMode = "room" | "gym" | "home" | "online";
@@ -369,16 +371,50 @@ interface ApiEnvelope<T> {
   error: { message?: string; code?: string } | string | null;
 }
 
+export class BuqfitApiError extends Error {
+  readonly code: string;
+
+  constructor(code: string) {
+    super(errorMessage({ code }, activeUiLanguage()));
+    this.name = "BuqfitApiError";
+    this.code = code;
+  }
+}
+
+function apiError(
+  envelope: ApiEnvelope<unknown>,
+  status: number,
+): BuqfitApiError {
+  const code =
+    envelope.error && typeof envelope.error === "object" && envelope.error.code
+      ? envelope.error.code
+      : status === 401
+        ? "session_required"
+        : status === 403
+          ? "role_forbidden"
+          : status === 404
+            ? "not_found"
+            : status === 409
+              ? "booking_conflict"
+              : "internal_error";
+  return new BuqfitApiError(code);
+}
+
 let csrfToken: string | null = null;
 
 async function ensureCsrfToken(): Promise<string> {
   if (csrfToken) return csrfToken;
-  const response = await fetch("/api/csrf", { credentials: "same-origin" });
-  const envelope = (await response.json()) as ApiEnvelope<{ token: string }>;
-  if (!response.ok || !envelope.success || !envelope.data?.token)
-    throw new Error("No se pudo iniciar la sesión segura.");
-  csrfToken = envelope.data.token;
-  return csrfToken;
+  try {
+    const response = await fetch("/api/csrf", { credentials: "same-origin" });
+    const envelope = (await response.json()) as ApiEnvelope<{ token: string }>;
+    if (!response.ok || !envelope.success || !envelope.data?.token)
+      throw new BuqfitApiError("csrf_token_unavailable");
+    csrfToken = envelope.data.token;
+    return csrfToken;
+  } catch (error) {
+    if (error instanceof BuqfitApiError) throw error;
+    throw new BuqfitApiError("network_error");
+  }
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -397,22 +433,16 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       credentials: "same-origin",
     });
   } catch {
-    throw new Error(
-      "No se pudo conectar con BuqFit. Comprueba que el servidor local esté iniciado.",
-    );
+    throw new BuqfitApiError("network_error");
   }
   let envelope: ApiEnvelope<T>;
   try {
     envelope = (await response.json()) as ApiEnvelope<T>;
   } catch {
-    throw new Error("El servidor devolvió una respuesta no válida.");
+    throw new BuqfitApiError("invalid_server_response");
   }
   if (!response.ok || !envelope.success) {
-    const message =
-      typeof envelope.error === "string"
-        ? envelope.error
-        : envelope.error?.message;
-    throw new Error(message || `La solicitud falló (${response.status}).`);
+    throw apiError(envelope as ApiEnvelope<unknown>, response.status);
   }
   return envelope.data;
 }
@@ -431,20 +461,16 @@ async function uploadFile(path: string, file: File): Promise<unknown> {
       credentials: "same-origin",
     });
   } catch {
-    throw new Error("No se pudo enviar el documento.");
+    throw new BuqfitApiError("document_upload_failed");
   }
   let envelope: ApiEnvelope<unknown>;
   try {
     envelope = (await response.json()) as ApiEnvelope<unknown>;
   } catch {
-    throw new Error("El servidor devolvió una respuesta no válida.");
+    throw new BuqfitApiError("invalid_server_response");
   }
   if (!response.ok || !envelope.success) {
-    const message =
-      typeof envelope.error === "string"
-        ? envelope.error
-        : envelope.error?.message;
-    throw new Error(message || `La solicitud falló (${response.status}).`);
+    throw apiError(envelope, response.status);
   }
   return envelope.data;
 }
@@ -463,20 +489,16 @@ async function uploadImage<T>(path: string, file: File): Promise<T> {
       credentials: "same-origin",
     });
   } catch {
-    throw new Error("No se pudo subir la imagen.");
+    throw new BuqfitApiError("image_upload_failed");
   }
   let envelope: ApiEnvelope<T>;
   try {
     envelope = (await response.json()) as ApiEnvelope<T>;
   } catch {
-    throw new Error("El servidor devolvió una respuesta no válida.");
+    throw new BuqfitApiError("invalid_server_response");
   }
   if (!response.ok || !envelope.success) {
-    const message =
-      typeof envelope.error === "string"
-        ? envelope.error
-        : envelope.error?.message;
-    throw new Error(message || `La solicitud falló (${response.status}).`);
+    throw apiError(envelope as ApiEnvelope<unknown>, response.status);
   }
   return envelope.data;
 }

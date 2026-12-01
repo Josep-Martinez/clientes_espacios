@@ -5,21 +5,34 @@ import {
   type ProfessionalCredential,
   type ProfessionalCredentialDashboard,
 } from "../api/buqfit.ts";
+import { useI18n, type UiLanguage } from "../i18n/index.tsx";
 
 type Feedback = { kind: "success" | "error" | "info"; message: string };
 
 const insuranceKinds = [
-  { value: "individual", label: "Póliza propia" },
-  { value: "employer", label: "Cobertura de la entidad empleadora" },
+  { value: "individual", labels: ["Póliza propia", "Personal policy"] },
+  {
+    value: "employer",
+    labels: ["Cobertura de la entidad empleadora", "Employer coverage"],
+  },
   {
     value: "professional_association",
-    label: "Seguro colectivo del colegio profesional",
+    labels: [
+      "Seguro colectivo del colegio profesional",
+      "Professional association group insurance",
+    ],
   },
   {
     value: "public_administration",
-    label: "Cobertura de administración pública",
+    labels: [
+      "Cobertura de administración pública",
+      "Public administration coverage",
+    ],
   },
-  { value: "equivalent", label: "Cobertura equivalente" },
+  {
+    value: "equivalent",
+    labels: ["Cobertura equivalente", "Equivalent coverage"],
+  },
 ] as const;
 
 const documentCopy = {
@@ -65,26 +78,130 @@ const documentCopy = {
   },
 } as const;
 
-function currentDocumentCopy() {
-  const language =
-    typeof document === "undefined" ? "en" : document.documentElement.lang;
-  return language.toLowerCase().startsWith("es")
-    ? documentCopy.es
-    : documentCopy.en;
+const panelCopy = {
+  es: {
+    loading: "Cargando credenciales…",
+    kicker: "CUALIFICACIÓN Y CUMPLIMIENTO",
+    heading: "Títulos y certificados",
+    privateBadge: "Privado salvo resumen público",
+    intro:
+      "Separamos las titulaciones que habilitan para tus servicios de los cursos complementarios. La titulación habilitante y la fecha de declaración aparecen en el perfil público; los documentos solo los consulta el equipo revisor. Cada archivo admite hasta 5 MB y el perfil hasta 50 MB de documentación privada.",
+    kind: "Tipo de credencial",
+    enabling: "Titulación habilitante",
+    complementary: "Curso complementario",
+    qualification: "Titulación y ámbito",
+    until: " · hasta {date}",
+    officialRule: "Ver norma oficial",
+    transitionStart: "Inicio del ejercicio profesional (máx. 26/01/2023)",
+    transitionHint:
+      "Adjunta evidencia de que ya ejercías en esa fecha. La aprobación requiere revisión manual.",
+    courseName: "Nombre del curso",
+    issuer: "Centro o entidad que lo expidió",
+    issued: "Fecha de expedición",
+    expires: "Caduca el (si procede)",
+    showCourse: "Mostrar el nombre del curso en mi perfil público",
+    noQualificationRule:
+      "Tus servicios aún no tienen una regla de habilitación configurada. BuqFit no aceptará una titulación genérica para desbloquearlos.",
+    sending: "Enviando…",
+    submit: "Enviar credencial a revisión",
+    empty: "Aún no has añadido credenciales.",
+    requirements: "REQUISITOS POR PROFESIÓN Y TERRITORIO",
+    compliance: "Declaración, seguro y trabajo con menores",
+    noRequirements:
+      "No hay requisitos territoriales configurados para los servicios actuales.",
+    minorPrivacy:
+      "Si trabajas habitualmente con menores, BuqFit solo registra la fecha y el estado de comprobación. No guarda ni solicita una copia del certificado de antecedentes.",
+    validUntil: "Válida hasta {date}",
+    declaredStart: "Inicio de ejercicio declarado: {date}",
+    renew:
+      "Para renovar esta cualificación, añade una nueva credencial con su vigencia actual.",
+    declaration: "declaración",
+    insurance: "seguro",
+    declarationDate: "Fecha de presentación de la declaración responsable",
+    census: "Referencia del Censo *",
+    coverageKind: "Tipo de cobertura *",
+    chooseCoverage: "Selecciona una cobertura",
+    insuranceUntil: "Vigencia hasta *",
+    worksWithMinors: "Trabajo habitualmente con menores",
+    minorDate: "Fecha del certificado negativo",
+    minorHint:
+      "Debe corresponder al año de la declaración responsable. BuqFit no guarda la copia.",
+    saveRegulatory: "Guardar datos regulatorios",
+    savedCompliance: "Datos guardados y enviados a revisión si han cambiado.",
+    saveComplianceError: "No se pudieron guardar los datos.",
+    credentialLoadError: "No se pudieron cargar las credenciales.",
+  },
+  en: {
+    loading: "Loading credentials…",
+    kicker: "QUALIFICATIONS AND COMPLIANCE",
+    heading: "Qualifications and certificates",
+    privateBadge: "Private except for public summary",
+    intro:
+      "We separate qualifications that enable your services from supplementary courses. Your enabling qualification and declaration date appear on your public profile; only the review team can access the documents. Each file can be up to 5 MB and the profile can store up to 50 MB of private documents.",
+    kind: "Credential type",
+    enabling: "Enabling qualification",
+    complementary: "Supplementary course",
+    qualification: "Qualification and scope",
+    until: " · until {date}",
+    officialRule: "View official rule",
+    transitionStart: "Start of professional practice (by 26 Jan 2023)",
+    transitionHint:
+      "Attach evidence that you were already practising on this date. Approval requires manual review.",
+    courseName: "Course name",
+    issuer: "Issuing institution or organisation",
+    issued: "Issue date",
+    expires: "Expires on (if applicable)",
+    showCourse: "Show the course name on my public profile",
+    noQualificationRule:
+      "Your services do not yet have an enabling rule configured. BuqFit will not accept a generic qualification to unlock them.",
+    sending: "Submitting…",
+    submit: "Submit credential for review",
+    empty: "You have not added any credentials yet.",
+    requirements: "REQUIREMENTS BY PROFESSION AND TERRITORY",
+    compliance: "Declaration, insurance and work with minors",
+    noRequirements:
+      "No territorial requirements are configured for the current services.",
+    minorPrivacy:
+      "If you regularly work with minors, BuqFit only records the check date and status. It does not store or request a copy of the background certificate.",
+    validUntil: "Valid until {date}",
+    declaredStart: "Declared practice start: {date}",
+    renew:
+      "To renew this qualification, add a new credential with its current validity.",
+    declaration: "declaration",
+    insurance: "insurance",
+    declarationDate: "Responsible declaration submission date",
+    census: "Census reference *",
+    coverageKind: "Coverage type *",
+    chooseCoverage: "Choose coverage",
+    insuranceUntil: "Valid until *",
+    worksWithMinors: "I regularly work with minors",
+    minorDate: "Negative certificate date",
+    minorHint:
+      "It must be from the year of the responsible declaration. BuqFit does not store a copy.",
+    saveRegulatory: "Save regulatory details",
+    savedCompliance: "Details saved and sent for review if they changed.",
+    saveComplianceError: "Could not save the details.",
+    credentialLoadError: "Could not load credentials.",
+  },
+} as const;
+
+function currentDocumentCopy(language: UiLanguage) {
+  return { ...documentCopy[language], ...panelCopy[language] };
 }
 
-function statusLabel(status: string): string {
-  const labels: Record<string, string> = {
-    missing: "Pendiente de aportar",
-    pending: "Pendiente de revisión",
-    verified: "Revisada por BuqFit",
-    declared: "Declarada por el profesional",
-    rejected: "Rechazada",
-    expired: "Caducada",
-    example: "Revisión de ejemplo",
-    not_applicable: "No aplica",
+function statusLabel(status: string, language: UiLanguage): string {
+  const labels: Record<string, [string, string]> = {
+    missing: ["Pendiente de aportar", "Not submitted"],
+    pending: ["Pendiente de revisión", "Pending review"],
+    verified: ["Revisada por BuqFit", "Reviewed by BuqFit"],
+    declared: ["Declarada por el profesional", "Declared by the professional"],
+    rejected: ["Rechazada", "Rejected"],
+    expired: ["Caducada", "Expired"],
+    example: ["Revisión de ejemplo", "Sample review"],
+    not_applicable: ["No aplica", "Not applicable"],
   };
-  return labels[status] ?? status;
+  const pair = labels[status];
+  return pair ? pair[language === "es" ? 0 : 1] : status;
 }
 
 function fileIsValid(file: File): boolean {
@@ -103,6 +220,8 @@ export function ProfessionalCredentialsPanel({
 }: {
   onFeedback: (feedback: Feedback) => void;
 }) {
+  const { language, errorMessage } = useI18n();
+  const copy = currentDocumentCopy(language);
   const [dashboard, setDashboard] =
     useState<ProfessionalCredentialDashboard | null>(null);
   const [loading, setLoading] = useState(true);
@@ -135,10 +254,7 @@ export function ProfessionalCredentialsPanel({
       .catch((error: unknown) =>
         onFeedback({
           kind: "error",
-          message:
-            error instanceof Error
-              ? error.message
-              : "No se pudieron cargar las credenciales.",
+          message: errorMessage(error),
         }),
       )
       .finally(() => {
@@ -147,11 +263,10 @@ export function ProfessionalCredentialsPanel({
     return () => {
       active = false;
     };
-  }, [onFeedback]);
+  }, [errorMessage, onFeedback]);
 
   async function addCredential(event: FormEvent): Promise<void> {
     event.preventDefault();
-    const copy = currentDocumentCopy();
     if (!dashboard) return;
     if (!file || !fileIsValid(file)) {
       onFeedback({
@@ -207,8 +322,7 @@ export function ProfessionalCredentialsPanel({
     } catch (error) {
       onFeedback({
         kind: "error",
-        message:
-          error instanceof Error ? error.message : copy.credentialFailure,
+        message: errorMessage(error),
       });
       await reload().catch(() => undefined);
     } finally {
@@ -220,7 +334,6 @@ export function ProfessionalCredentialsPanel({
     credential: ProfessionalCredential,
     nextFile: File | null,
   ) {
-    const copy = currentDocumentCopy();
     if (!nextFile || !fileIsValid(nextFile)) {
       onFeedback({
         kind: "error",
@@ -242,7 +355,7 @@ export function ProfessionalCredentialsPanel({
     } catch (error) {
       onFeedback({
         kind: "error",
-        message: error instanceof Error ? error.message : copy.uploadFailure,
+        message: errorMessage(error),
       });
     } finally {
       setBusy(false);
@@ -284,15 +397,12 @@ export function ProfessionalCredentialsPanel({
       await reload();
       onFeedback({
         kind: "success",
-        message: "Datos guardados y enviados a revisión si han cambiado.",
+        message: copy.savedCompliance,
       });
     } catch (error) {
       onFeedback({
         kind: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "No se pudieron guardar los datos.",
+        message: errorMessage(error),
       });
     } finally {
       setBusy(false);
@@ -304,7 +414,6 @@ export function ProfessionalCredentialsPanel({
     documentKind: "declaration" | "insurance",
     nextFile: File | null,
   ) {
-    const copy = currentDocumentCopy();
     if (!compliance.id) {
       onFeedback({
         kind: "info",
@@ -333,17 +442,15 @@ export function ProfessionalCredentialsPanel({
     } catch (error) {
       onFeedback({
         kind: "error",
-        message: error instanceof Error ? error.message : copy.uploadFailure,
+        message: errorMessage(error),
       });
     } finally {
       setBusy(false);
     }
   }
 
-  if (loading)
-    return <section className="bf-panel">Cargando credenciales…</section>;
+  if (loading) return <section className="bf-panel">{copy.loading}</section>;
   if (!dashboard) return null;
-  const copy = currentDocumentCopy();
   const selectedOption = dashboard.options[optionIndex];
   const isMonitorTransition =
     kind === "enabling" &&
@@ -353,18 +460,12 @@ export function ProfessionalCredentialsPanel({
     <section className="bf-panel bf-credentials-panel">
       <div className="bf-panel-heading">
         <div>
-          <span className="bf-kicker">CUALIFICACIÓN Y CUMPLIMIENTO</span>
-          <h2>Títulos y certificados</h2>
+          <span className="bf-kicker">{copy.kicker}</span>
+          <h2>{copy.heading}</h2>
         </div>
-        <span className="bf-local-tag">Privado salvo resumen público</span>
+        <span className="bf-local-tag">{copy.privateBadge}</span>
       </div>
-      <p className="bf-privacy-note">
-        Separamos las titulaciones que habilitan para tus servicios de los
-        cursos complementarios. La titulación habilitante y la fecha de
-        declaración aparecen en el perfil público; los documentos solo los
-        consulta el equipo revisor. Cada archivo admite hasta 5 MB y el perfil
-        hasta 50 MB de documentación privada.
-      </p>
+      <p className="bf-privacy-note">{copy.intro}</p>
 
       <form
         className="bf-credential-form"
@@ -372,7 +473,7 @@ export function ProfessionalCredentialsPanel({
       >
         <div className="bf-form-row">
           <div className="bf-field">
-            <label htmlFor="bf-credential-kind">Tipo de credencial</label>
+            <label htmlFor="bf-credential-kind">{copy.kind}</label>
             <select
               id="bf-credential-kind"
               onChange={(event) =>
@@ -380,14 +481,14 @@ export function ProfessionalCredentialsPanel({
               }
               value={kind}
             >
-              <option value="enabling">Titulación habilitante</option>
-              <option value="complementary">Curso complementario</option>
+              <option value="enabling">{copy.enabling}</option>
+              <option value="complementary">{copy.complementary}</option>
             </select>
           </div>
           {kind === "enabling" && (
             <div className="bf-field">
               <label htmlFor="bf-qualification-option">
-                Titulación y ámbito
+                {copy.qualification}
               </label>
               <select
                 id="bf-qualification-option"
@@ -403,7 +504,7 @@ export function ProfessionalCredentialsPanel({
                   >
                     {option.professionName} · {option.qualificationName}
                     {option.acceptanceDeadline
-                      ? ` · hasta ${option.acceptanceDeadline}`
+                      ? copy.until.replace("{date}", option.acceptanceDeadline)
                       : ""}
                   </option>
                 ))}
@@ -416,7 +517,7 @@ export function ProfessionalCredentialsPanel({
                     rel="noreferrer"
                     target="_blank"
                   >
-                    Ver norma oficial
+                    {copy.officialRule}
                   </a>
                 </small>
               )}
@@ -426,7 +527,7 @@ export function ProfessionalCredentialsPanel({
         {isMonitorTransition && (
           <div className="bf-field">
             <label htmlFor="bf-transition-start-date">
-              Inicio del ejercicio profesional (máx. 26/01/2023)
+              {copy.transitionStart}
             </label>
             <input
               id="bf-transition-start-date"
@@ -438,15 +539,12 @@ export function ProfessionalCredentialsPanel({
               type="date"
               value={transitionActivityStartDate}
             />
-            <small>
-              Adjunta evidencia de que ya ejercías en esa fecha. La aprobación
-              requiere revisión manual.
-            </small>
+            <small>{copy.transitionHint}</small>
           </div>
         )}
         {kind === "complementary" && (
           <div className="bf-field">
-            <label htmlFor="bf-complementary-title">Nombre del curso</label>
+            <label htmlFor="bf-complementary-title">{copy.courseName}</label>
             <input
               id="bf-complementary-title"
               maxLength={220}
@@ -458,9 +556,7 @@ export function ProfessionalCredentialsPanel({
         )}
         <div className="bf-form-row">
           <div className="bf-field">
-            <label htmlFor="bf-credential-issuer">
-              Centro o entidad que lo expidió
-            </label>
+            <label htmlFor="bf-credential-issuer">{copy.issuer}</label>
             <input
               id="bf-credential-issuer"
               maxLength={180}
@@ -470,7 +566,7 @@ export function ProfessionalCredentialsPanel({
             />
           </div>
           <div className="bf-field">
-            <label htmlFor="bf-credential-issued">Fecha de expedición</label>
+            <label htmlFor="bf-credential-issued">{copy.issued}</label>
             <input
               id="bf-credential-issued"
               onChange={(event) => setIssuedOn(event.currentTarget.value)}
@@ -481,9 +577,7 @@ export function ProfessionalCredentialsPanel({
         </div>
         <div className="bf-form-row">
           <div className="bf-field">
-            <label htmlFor="bf-credential-valid-until">
-              Caduca el (si procede)
-            </label>
+            <label htmlFor="bf-credential-valid-until">{copy.expires}</label>
             <input
               id="bf-credential-valid-until"
               onChange={(event) => setValidUntil(event.currentTarget.value)}
@@ -508,14 +602,11 @@ export function ProfessionalCredentialsPanel({
               onChange={(event) => setIsPublic(event.currentTarget.checked)}
               type="checkbox"
             />
-            Mostrar el nombre del curso en mi perfil público
+            {copy.showCourse}
           </label>
         )}
         {kind === "enabling" && dashboard.options.length === 0 && (
-          <p className="bf-inline-notice">
-            Tus servicios aún no tienen una regla de habilitación configurada.
-            BuqFit no aceptará una titulación genérica para desbloquearlos.
-          </p>
+          <p className="bf-inline-notice">{copy.noQualificationRule}</p>
         )}
         <button
           className="bf-button bf-button-primary"
@@ -524,12 +615,12 @@ export function ProfessionalCredentialsPanel({
           }
           type="submit"
         >
-          {busy ? "Enviando…" : "Enviar credencial a revisión"}
+          {busy ? copy.sending : copy.submit}
         </button>
       </form>
 
       <div className="bf-credential-list">
-        {!dashboard.items.length && <p>Aún no has añadido credenciales.</p>}
+        {!dashboard.items.length && <p>{copy.empty}</p>}
         {dashboard.items.map((credential) => (
           <CredentialCard
             busy={busy}
@@ -542,17 +633,10 @@ export function ProfessionalCredentialsPanel({
 
       <div className="bf-compliance-list">
         <div>
-          <span className="bf-kicker">
-            REQUISITOS POR PROFESIÓN Y TERRITORIO
-          </span>
-          <h3>Declaración, seguro y trabajo con menores</h3>
+          <span className="bf-kicker">{copy.requirements}</span>
+          <h3>{copy.compliance}</h3>
         </div>
-        {!dashboard.compliance.length && (
-          <p>
-            No hay requisitos territoriales configurados para los servicios
-            actuales.
-          </p>
-        )}
+        {!dashboard.compliance.length && <p>{copy.noRequirements}</p>}
         {dashboard.compliance.map((item) => (
           <ComplianceCard
             busy={busy}
@@ -563,11 +647,7 @@ export function ProfessionalCredentialsPanel({
           />
         ))}
       </div>
-      <p className="bf-privacy-note">
-        Si trabajas habitualmente con menores, BuqFit solo registra la fecha y
-        el estado de comprobación. No guarda ni solicita una copia del
-        certificado de antecedentes.
-      </p>
+      <p className="bf-privacy-note">{copy.minorPrivacy}</p>
     </section>
   );
 }
@@ -585,7 +665,8 @@ function CredentialCard({
   ) => Promise<void>;
 }) {
   const displayStatus = credential.isSample ? "example" : credential.status;
-  const copy = currentDocumentCopy();
+  const { language, formatDate } = useI18n();
+  const copy = currentDocumentCopy(language);
   return (
     <article className="bf-credential-item">
       <div>
@@ -593,21 +674,36 @@ function CredentialCard({
         <span>
           {credential.kind === "enabling"
             ? credential.professionName
-            : "Formación complementaria"}{" "}
+            : copy.complementary}{" "}
           · {credential.issuer}
         </span>
         {credential.validUntil && (
-          <small>Válida hasta {credential.validUntil}</small>
+          <small>
+            {copy.validUntil.replace(
+              "{date}",
+              formatDate(credential.validUntil, {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              }),
+            )}
+          </small>
         )}
         {credential.transitionActivityStartDate && (
           <small>
-            Inicio de ejercicio declarado:{" "}
-            {credential.transitionActivityStartDate}
+            {copy.declaredStart.replace(
+              "{date}",
+              formatDate(credential.transitionActivityStartDate, {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              }),
+            )}
           </small>
         )}
       </div>
       <span className={statusClass(displayStatus)}>
-        {statusLabel(displayStatus)}
+        {statusLabel(displayStatus, language)}
       </span>
       {credential.status !== "verified" && credential.status !== "expired" && (
         <FileField
@@ -624,12 +720,7 @@ function CredentialCard({
           }}
         />
       )}
-      {credential.status === "expired" && (
-        <small>
-          Para renovar esta cualificación, añade una nueva credencial con su
-          vigencia actual.
-        </small>
-      )}
+      {credential.status === "expired" && <small>{copy.renew}</small>}
       {credential.reviewNote && <small>{credential.reviewNote}</small>}
     </article>
   );
@@ -669,7 +760,8 @@ function ComplianceCard({
     file: File | null,
   ) => Promise<void>;
 }) {
-  const copy = currentDocumentCopy();
+  const { language } = useI18n();
+  const copy = currentDocumentCopy(language);
   const fileIdSuffix =
     compliance.id ?? `${compliance.territoryCode}-${compliance.professionCode}`;
   const [declarationDate, setDeclarationDate] = useState(
@@ -717,12 +809,14 @@ function ComplianceCard({
         </div>
         {compliance.requiresResponsibleDeclaration && (
           <span className={statusClass(compliance.declarationStatus)}>
-            {statusLabel(compliance.declarationStatus)} · declaración
+            {statusLabel(compliance.declarationStatus, language)} ·{" "}
+            {copy.declaration}
           </span>
         )}
         {compliance.requiresProfessionalInsurance && (
           <span className={statusClass(compliance.insuranceStatus)}>
-            {statusLabel(compliance.insuranceStatus)} · seguro
+            {statusLabel(compliance.insuranceStatus, language)} ·{" "}
+            {copy.insurance}
           </span>
         )}
       </header>
@@ -731,7 +825,7 @@ function ComplianceCard({
           <div className="bf-form-row">
             <div className="bf-field">
               <label>
-                Fecha de presentación de la declaración responsable
+                {copy.declarationDate}
                 {compliance.requiresResponsibleDeclaration ? " *" : ""}
               </label>
               <input
@@ -744,7 +838,7 @@ function ComplianceCard({
               />
             </div>
             <div className="bf-field">
-              <label>Referencia del Censo *</label>
+              <label>{copy.census}</label>
               <input
                 maxLength={120}
                 onChange={(event) =>
@@ -780,7 +874,7 @@ function ComplianceCard({
         <>
           <div className="bf-form-row">
             <div className="bf-field">
-              <label>Tipo de cobertura *</label>
+              <label>{copy.coverageKind}</label>
               <select
                 onChange={(event) =>
                   setInsuranceCoverageKind(event.currentTarget.value)
@@ -788,16 +882,16 @@ function ComplianceCard({
                 required
                 value={insuranceCoverageKind}
               >
-                <option value="">Selecciona una cobertura</option>
+                <option value="">{copy.chooseCoverage}</option>
                 {insuranceKinds.map((kind) => (
                   <option key={kind.value} value={kind.value}>
-                    {kind.label}
+                    {kind.labels[language === "es" ? 0 : 1]}
                   </option>
                 ))}
               </select>
             </div>
             <div className="bf-field">
-              <label>Vigencia hasta *</label>
+              <label>{copy.insuranceUntil}</label>
               <input
                 onChange={(event) =>
                   setInsuranceValidUntil(event.currentTarget.value)
@@ -835,11 +929,11 @@ function ComplianceCard({
           onChange={(event) => setWorksWithMinors(event.currentTarget.checked)}
           type="checkbox"
         />
-        Trabajo habitualmente con menores
+        {copy.worksWithMinors}
       </label>
       {worksWithMinors && (
         <div className="bf-field">
-          <label>Fecha del certificado negativo</label>
+          <label>{copy.minorDate}</label>
           <input
             onChange={(event) =>
               setMinorCertificateCheckedAt(event.currentTarget.value)
@@ -847,12 +941,9 @@ function ComplianceCard({
             type="date"
             value={minorCertificateCheckedAt}
           />
-          <small>
-            Debe corresponder al año de la declaración responsable. BuqFit no
-            guarda la copia.
-          </small>
+          <small>{copy.minorHint}</small>
           <span className={statusClass(compliance.minorCertificateStatus)}>
-            {statusLabel(compliance.minorCertificateStatus)}
+            {statusLabel(compliance.minorCertificateStatus, language)}
           </span>
         </div>
       )}
@@ -861,7 +952,7 @@ function ComplianceCard({
         disabled={busy}
         type="submit"
       >
-        Guardar datos regulatorios
+        {copy.saveRegulatory}
       </button>
       {compliance.declarationReviewNote && (
         <small>{compliance.declarationReviewNote}</small>
@@ -899,7 +990,8 @@ function FileField({
 }) {
   const [localFile, setLocalFile] = useState<File | null>(null);
   const selectedFile = file === undefined ? localFile : file;
-  const copy = currentDocumentCopy();
+  const { language } = useI18n();
+  const copy = currentDocumentCopy(language);
   const labelId = `${id}-label`;
   const actionId = `${id}-action`;
   const filenameId = `${id}-filename`;

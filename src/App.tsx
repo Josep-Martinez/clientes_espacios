@@ -31,6 +31,7 @@ import { ProfessionalProfileEditor } from "./views/ProfessionalProfileEditor.tsx
 import { ProfessionalServicesPanel } from "./views/ProfessionalServicesPanel.tsx";
 import { CredentialReviewView } from "./views/CredentialReviewView.tsx";
 import { ClientProfileEditor } from "./views/ClientProfileEditor.tsx";
+import { useI18n } from "./i18n/index.tsx";
 
 type Page =
   | "explore"
@@ -43,12 +44,6 @@ type Page =
   | "how-it-works";
 type Feedback = { kind: "success" | "error" | "info"; message: string } | null;
 
-const BOOKING_MODES = [
-  { value: "room", label: "Sala" },
-  { value: "gym", label: "Gimnasio" },
-  { value: "home", label: "A domicilio" },
-  { value: "online", label: "En línea" },
-] as const;
 const LANGUAGE_LABELS: Record<string, string> = {
   es: "Español",
   ca: "Valencià / Català",
@@ -58,6 +53,8 @@ const LANGUAGE_LABELS: Record<string, string> = {
   de: "Deutsch",
   other: "Otro",
 };
+
+const BOOKING_MODES = ["room", "gym", "home", "online"] as const;
 
 function hasRole(
   actor: BuqFitActor | null,
@@ -88,7 +85,8 @@ function plusDays(value: string, days: number): string {
 
 function formatDate(value: string): string {
   const date = new Date(`${value}T12:00:00`);
-  return new Intl.DateTimeFormat("es-ES", {
+  const locale = document.documentElement.lang === "es" ? "es-ES" : "en-GB";
+  return new Intl.DateTimeFormat(locale, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -96,12 +94,17 @@ function formatDate(value: string): string {
 }
 
 function formatTime(value: string | number): string {
+  const locale = document.documentElement.lang === "es" ? "es-ES" : "en-GB";
   if (typeof value === "number") {
-    return `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
+    return new Intl.DateTimeFormat(locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(new Date(2000, 0, 1, Math.floor(value / 60), value % 60));
   }
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value.slice(0, 5);
-  return new Intl.DateTimeFormat("es-ES", {
+  return new Intl.DateTimeFormat(locale, {
     timeZone: "Europe/Madrid",
     hour: "2-digit",
     minute: "2-digit",
@@ -109,11 +112,19 @@ function formatTime(value: string | number): string {
 }
 
 function money(cents: number): string {
-  const english = document.documentElement.lang.toLowerCase().startsWith("en");
-  return (cents / 100).toLocaleString(english ? "en-GB" : "es-ES", {
+  const locale = document.documentElement.lang === "es" ? "es-ES" : "en-GB";
+  return (cents / 100).toLocaleString(locale, {
     style: "currency",
     currency: "EUR",
   });
+}
+
+function localizedNumber(
+  value: number,
+  options?: Intl.NumberFormatOptions,
+): string {
+  const locale = document.documentElement.lang === "es" ? "es-ES" : "en-GB";
+  return new Intl.NumberFormat(locale, options).format(value);
 }
 
 function serviceModeLabel(value: string): string {
@@ -205,12 +216,15 @@ function startOfToday(): string {
   return dateKey(new Date());
 }
 
-function getRoleLabel(roles: BuqFitActor["roles"]): string {
+function getRoleLabel(
+  roles: BuqFitActor["roles"],
+  t: (key: import("./i18n/messages.ts").MessageKey) => string,
+): string {
   const labels: Record<BuqFitActor["roles"][number], string> = {
-    client: "Cliente",
-    professional: "Profesional",
-    space_manager: "Gestor de espacio",
-    credential_reviewer: "Revisión de credenciales",
+    client: t("Cliente"),
+    professional: t("Profesional"),
+    space_manager: t("Gestor de espacio"),
+    credential_reviewer: t("Revisión de credenciales"),
   };
   return roles.map((role) => labels[role]).join(" · ");
 }
@@ -247,7 +261,10 @@ function selectedData<T>(
   );
 }
 
-function actorFromPayload(payload: unknown): BuqFitActor | null {
+function actorFromPayload(
+  payload: unknown,
+  fallbackName: string,
+): BuqFitActor | null {
   if (!payload || typeof payload !== "object") return null;
   const record = payload as Record<string, unknown>;
   const candidate = (record.actor ??
@@ -257,7 +274,7 @@ function actorFromPayload(payload: unknown): BuqFitActor | null {
     return null;
   return {
     actorId: candidate.actorId,
-    name: typeof candidate.name === "string" ? candidate.name : "Cuenta demo",
+    name: typeof candidate.name === "string" ? candidate.name : fallbackName,
     roles: candidate.roles as BuqFitActor["roles"],
     professionalId: candidate.professionalId ?? null,
     spaceIds: Array.isArray(candidate.spaceIds) ? candidate.spaceIds : [],
@@ -265,6 +282,7 @@ function actorFromPayload(payload: unknown): BuqFitActor | null {
 }
 
 export default function App() {
+  const { t, language, preference, setPreference, errorMessage } = useI18n();
   const [actor, setActor] = useState<BuqFitActor | null>(null);
   const [clientProfile, setClientProfile] = useState<ClientProfileData | null>(
     null,
@@ -368,7 +386,7 @@ export default function App() {
         if (!mounted) return;
         const currentActor =
           meResult.status === "fulfilled"
-            ? actorFromPayload(meResult.value)
+            ? actorFromPayload(meResult.value, t("Cuenta demo"))
             : null;
         setActor(currentActor);
         if (catalogResult.status === "fulfilled") {
@@ -381,10 +399,10 @@ export default function App() {
         } else {
           setFeedback({
             kind: "error",
-            message:
-              catalogResult.reason instanceof Error
-                ? catalogResult.reason.message
-                : "No se pudo cargar el catálogo.",
+            message: errorMessage(
+              catalogResult.reason,
+              "No se pudo cargar el catálogo.",
+            ),
           });
         }
         if (profilesResult.status === "fulfilled")
@@ -397,10 +415,7 @@ export default function App() {
         if (mounted)
           setFeedback({
             kind: "error",
-            message:
-              error instanceof Error
-                ? error.message
-                : "No se pudo iniciar BuqFit.",
+            message: errorMessage(error, "No se pudo iniciar BuqFit."),
           });
       } finally {
         if (mounted) setLoading(false);
@@ -419,9 +434,9 @@ export default function App() {
       const result = await buqfitApi.post<unknown>("/dev/session", {
         profileId,
       });
-      const nextActor = actorFromPayload(result);
+      const nextActor = actorFromPayload(result, t("Cuenta demo"));
       if (!nextActor)
-        throw new Error("El servidor no devolvió el perfil seleccionado.");
+        throw new Error(t("El servidor no devolvió el perfil seleccionado."));
       setActor(nextActor);
       setSessionOpen(false);
       setPage("explore");
@@ -431,13 +446,12 @@ export default function App() {
       ]);
       setFeedback({
         kind: "success",
-        message: `Sesión iniciada como ${nextActor.name}.`,
+        message: t("Sesión iniciada como {name}.", { name: nextActor.name }),
       });
     } catch (error) {
       setFeedback({
         kind: "error",
-        message:
-          error instanceof Error ? error.message : "No se pudo iniciar sesión.",
+        message: errorMessage(error, "No se pudo iniciar sesión."),
       });
     } finally {
       setBusy(false);
@@ -455,14 +469,11 @@ export default function App() {
       setRequests([]);
       setPage("explore");
       setSessionOpen(false);
-      setFeedback({ kind: "info", message: "Has cerrado la sesión local." });
+      setFeedback({ kind: "info", message: t("Has cerrado la sesión local.") });
     } catch (error) {
       setFeedback({
         kind: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "No se pudo cerrar la sesión.",
+        message: errorMessage(error, "No se pudo cerrar la sesión."),
       });
     } finally {
       setBusy(false);
@@ -482,16 +493,16 @@ export default function App() {
   );
   const clientInterestOptions = Array.from(
     new Set(catalog.services.map((service) => service.category)),
-  ).sort((left, right) => left.localeCompare(right));
+  ).sort((left, right) => left.localeCompare(right, language));
 
   return (
     <div className="bf-app">
       <a className="bf-skip" href="#bf-main">
-        Saltar al contenido
+        {t("Saltar al contenido")}
       </a>
       <header className="bf-header">
         <button
-          aria-label="BuqFit, explorar"
+          aria-label={`BuqFit, ${t("Explorar").toLowerCase()}`}
           className="bf-brand"
           onClick={() => setPage("explore")}
           type="button"
@@ -504,13 +515,13 @@ export default function App() {
           />
           <span>BuqFit</span>
         </button>
-        <nav aria-label="Navegación principal" className="bf-nav">
+        <nav aria-label={t("Navegación principal")} className="bf-nav">
           <button
             aria-current={page === "explore" ? "page" : undefined}
             onClick={() => setPage("explore")}
             type="button"
           >
-            Explorar
+            {t("Explorar")}
           </button>
           {actor && (
             <button
@@ -518,7 +529,7 @@ export default function App() {
               onClick={() => setPage("agenda")}
               type="button"
             >
-              Agenda
+              {t("Agenda")}
             </button>
           )}
           {hasRole(actor, "client") && (
@@ -528,8 +539,8 @@ export default function App() {
               type="button"
             >
               {hasRole(actor, "professional")
-                ? "Perfil de cliente"
-                : "Mi perfil"}
+                ? t("Perfil de cliente")
+                : t("Mi perfil")}
             </button>
           )}
           {hasRole(actor, "professional") && (
@@ -538,7 +549,9 @@ export default function App() {
               onClick={() => setPage("professional")}
               type="button"
             >
-              {hasRole(actor, "client") ? "Perfil profesional" : "Mi perfil"}
+              {hasRole(actor, "client")
+                ? t("Perfil profesional")
+                : t("Mi perfil")}
             </button>
           )}
           {hasRole(actor, "space_manager") && (
@@ -547,7 +560,7 @@ export default function App() {
               onClick={() => setPage("spaces")}
               type="button"
             >
-              Espacios
+              {t("Espacios")}
             </button>
           )}
           {hasRole(actor, "credential_reviewer") && (
@@ -556,7 +569,7 @@ export default function App() {
               onClick={() => setPage("review")}
               type="button"
             >
-              Revisión interna
+              {t("Revisión interna")}
             </button>
           )}
           {actor && (
@@ -565,9 +578,9 @@ export default function App() {
               onClick={() => setPage("requests")}
               type="button"
             >
-              Solicitudes
+              {t("Solicitudes")}
               {unreadCount > 0 && (
-                <span className="bf-count">{unreadCount}</span>
+                <span className="bf-count">{localizedNumber(unreadCount)}</span>
               )}
             </button>
           )}
@@ -576,14 +589,28 @@ export default function App() {
             onClick={() => setPage("how-it-works")}
             type="button"
           >
-            Cómo funciona
+            {t("Cómo funciona")}
           </button>
         </nav>
+        <label className="bf-language-control">
+          <span>{t("Idioma")}</span>
+          <select
+            aria-label={t("Idioma")}
+            onChange={(event) =>
+              setPreference(event.currentTarget.value as "auto" | "es" | "en")
+            }
+            value={preference}
+          >
+            <option value="auto">{t("Automático")}</option>
+            <option value="es">{t("Español")}</option>
+            <option value="en">{t("Inglés")}</option>
+          </select>
+        </label>
         <button
           aria-label={
             actor
-              ? `Perfil local de ${actor.name}`
-              : "Perfil local: modo público"
+              ? t("Perfil local de {name}", { name: actor.name })
+              : t("Perfil local: modo público")
           }
           className="bf-profile"
           onClick={() => setSessionOpen(true)}
@@ -593,8 +620,10 @@ export default function App() {
             {actor ? initials(actor.name) : "·"}
           </span>
           <span className="bf-profile-copy">
-            <small>{actor ? getRoleLabel(actor.roles) : "Modo público"}</small>
-            <strong>{actor?.name ?? "Elegir perfil"}</strong>
+            <small>
+              {actor ? getRoleLabel(actor.roles, t) : t("Modo público")}
+            </small>
+            <strong>{actor?.name ?? t("Elegir perfil")}</strong>
           </span>
           <span aria-hidden="true" className="bf-chevron">
             ⌄
@@ -606,15 +635,17 @@ export default function App() {
         <div className="bf-demo-banner">
           <span aria-hidden="true">●</span>
           <div>
-            <strong>Entorno local de prueba</strong>
-            <span>Perfiles y pagos simulados. No se procesa dinero real.</span>
+            <strong>{t("Entorno local de prueba")}</strong>
+            <span>
+              {t("Perfiles y pagos simulados. No se procesa dinero real.")}
+            </span>
           </div>
         </div>
         {feedback && (
           <div className={`bf-alert bf-alert-${feedback.kind}`} role="status">
             <span>{feedback.message}</span>
             <button
-              aria-label="Cerrar aviso"
+              aria-label={t("Cerrar aviso")}
               onClick={() => setFeedback(null)}
               type="button"
             >
@@ -624,7 +655,7 @@ export default function App() {
         )}
         {loading ? (
           <section className="bf-loading" aria-live="polite">
-            Cargando BuqFit…
+            {t("Cargando BuqFit…")}
           </section>
         ) : (
           <>
@@ -648,7 +679,7 @@ export default function App() {
               hasRole(actor, "client") &&
               (clientProfileLoading ? (
                 <section className="bf-loading" aria-live="polite">
-                  Cargando tu perfil…
+                  {t("Cargando tu perfil…")}
                 </section>
               ) : clientProfile ? (
                 <ClientProfileEditor
@@ -673,24 +704,23 @@ export default function App() {
                 />
               ) : (
                 <section className="bf-panel bf-client-profile-error">
-                  <h2>No se pudo cargar tu perfil</h2>
-                  <p>Vuelve a intentarlo para poder completar los datos.</p>
+                  <h2>{t("No se pudo cargar tu perfil")}</h2>
+                  <p>
+                    {t("Vuelve a intentarlo para poder completar los datos.")}
+                  </p>
                   <button
                     className="bf-button bf-button-outline"
                     onClick={() =>
                       void refreshClientProfile(actor).catch((error) =>
                         setFeedback({
                           kind: "error",
-                          message:
-                            error instanceof Error
-                              ? error.message
-                              : "No se pudo cargar el perfil.",
+                          message: errorMessage(error),
                         }),
                       )
                     }
                     type="button"
                   >
-                    Reintentar
+                    {t("Reintentar")}
                   </button>
                 </section>
               ))}
@@ -737,8 +767,8 @@ export default function App() {
       </main>
       <footer className="bf-footer">
         <strong>BuqFit</strong>
-        <span>Un espacio para moverte mejor.</span>
-        <span>Primera versión local · datos sintéticos</span>
+        <span>{t("Un espacio para moverte mejor.")}</span>
+        <span>{t("Primera versión local · datos sintéticos")}</span>
       </footer>
 
       {sessionOpen && (
@@ -776,29 +806,30 @@ export default function App() {
               if (result.status === "paid") {
                 setFeedback({
                   kind: "success",
-                  message:
+                  message: t(
                     "Pago simulado correcto. La reserva quedó guardada en PostgreSQL.",
+                  ),
                 });
                 await refreshAccount(actor);
               } else if (result.status === "expired") {
                 setFeedback({
                   kind: "error",
-                  message:
+                  message: t(
                     "La retención caducó. El horario ya no está reservado.",
+                  ),
                 });
               } else {
                 setFeedback({
                   kind: "error",
-                  message: "El pago simulado falló y la retención se liberó.",
+                  message: t(
+                    "El pago simulado falló y la retención se liberó.",
+                  ),
                 });
               }
             } catch (error) {
               setFeedback({
                 kind: "error",
-                message:
-                  error instanceof Error
-                    ? error.message
-                    : "No se pudo procesar el pago.",
+                message: errorMessage(error),
               });
             } finally {
               setBusy(false);
@@ -825,6 +856,7 @@ function ProfileDialog({
   onSelect: (profileId: string) => void;
   onSignOut?: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div
       className="bf-overlay"
@@ -840,13 +872,13 @@ function ProfileDialog({
       >
         <div className="bf-dialog-head">
           <div>
-            <span className="bf-kicker">ACCESO LOCAL</span>
+            <span className="bf-kicker">{t("ACCESO LOCAL")}</span>
             <h2 id="bf-profile-title">
-              {actor ? "Cambiar de perfil" : "Elige un perfil de prueba"}
+              {actor ? t("Cambiar de perfil") : t("Elige un perfil de prueba")}
             </h2>
           </div>
           <button
-            aria-label="Cerrar"
+            aria-label={t("Cerrar")}
             className="bf-close"
             onClick={onClose}
             type="button"
@@ -855,8 +887,9 @@ function ProfileDialog({
           </button>
         </div>
         <p>
-          Elige un perfil local para probar BuqFit. Las reservas y los datos del
-          perfil cliente se guardan en la base de datos local.
+          {t(
+            "Elige un perfil local para probar BuqFit. Las reservas y los datos del perfil cliente se guardan en la base de datos local.",
+          )}
         </p>
         <div className="bf-profile-list">
           {profiles.map((profile) => (
@@ -870,15 +903,16 @@ function ProfileDialog({
               <span className="bf-avatar">{initials(profile.name)}</span>
               <span>
                 <strong>{profile.name}</strong>
-                <small>{getRoleLabel(profile.roles)}</small>
+                <small>{getRoleLabel(profile.roles, t)}</small>
               </span>
               <b aria-hidden="true">→</b>
             </button>
           ))}
           {!profiles.length && (
             <p className="bf-empty">
-              No se han cargado perfiles locales. Comprueba que PostgreSQL tiene
-              las semillas aplicadas.
+              {t(
+                "No se han cargado perfiles locales. Comprueba que PostgreSQL tiene las semillas aplicadas.",
+              )}
             </p>
           )}
         </div>
@@ -889,7 +923,7 @@ function ProfileDialog({
             onClick={onSignOut}
             type="button"
           >
-            Cerrar sesión
+            {t("Cerrar sesión")}
           </button>
         )}
       </section>
@@ -918,6 +952,7 @@ function ExplorePage({
   onError: (message: string) => void;
   onSuccess: (message: string) => void;
 }) {
+  const { t, language, errorMessage } = useI18n();
   const [query, setQuery] = useState("");
   const [serviceId, setServiceId] = useState(catalog.services[0]?.id ?? "");
   const [mode, setMode] = useState<Service["modalities"][number]>("room");
@@ -982,13 +1017,13 @@ function ExplorePage({
       return false;
     }
     if (!actor.roles.includes("client")) {
-      onError("Inicia sesión con un perfil cliente para reservar.");
+      onError(t("Inicia sesión con un perfil cliente para reservar."));
       onLogin();
       return false;
     }
     if (!clientProfile?.isComplete) {
       onClientProfile();
-      onError("Completa tu perfil antes de reservar.");
+      onError(t("Completa tu perfil antes de reservar."));
       return false;
     }
     return true;
@@ -1000,7 +1035,7 @@ function ExplorePage({
     try {
       await onRefresh(query);
     } catch (error) {
-      onError(error instanceof Error ? error.message : "No se pudo buscar.");
+      onError(errorMessage(error, "No se pudo buscar."));
     } finally {
       setSearching(false);
     }
@@ -1025,11 +1060,7 @@ function ExplorePage({
         ),
       );
     } catch (error) {
-      onError(
-        error instanceof Error
-          ? error.message
-          : "No se pudieron cargar las clases.",
-      );
+      onError(errorMessage(error));
     }
   }, [dateRange.from, dateRange.to, onError, service]);
 
@@ -1060,14 +1091,12 @@ function ExplorePage({
       setSpaceChoiceByMinute(defaults);
       if (!options.length)
         onError(
-          "No encontramos horarios que cumplan la agenda, el desplazamiento y el espacio elegido.",
+          t(
+            "No encontramos horarios que cumplan la agenda, el desplazamiento y el espacio elegido.",
+          ),
         );
     } catch (error) {
-      onError(
-        error instanceof Error
-          ? error.message
-          : "No se pudo consultar la disponibilidad.",
-      );
+      onError(errorMessage(error));
     } finally {
       setAvailabilityLoading(false);
     }
@@ -1097,7 +1126,10 @@ function ExplorePage({
             : await findMatchingSlot(targetDate, slot.startMinute);
         if (!targetSlot)
           throw new Error(
-            `El ${formatDate(targetDate)} no tiene ese horario disponible. Reduce las repeticiones o elige otra hora.`,
+            t(
+              "El {date} no tiene ese horario disponible. Reduce las repeticiones o elige otra hora.",
+              { date: formatDate(targetDate) },
+            ),
           );
         const selectedSpaceId =
           mode === "room" || mode === "gym"
@@ -1106,7 +1138,7 @@ function ExplorePage({
               : targetSlot.spaces[0]?.id
             : undefined;
         if ((mode === "room" || mode === "gym") && !selectedSpaceId)
-          throw new Error("Elige un espacio disponible.");
+          throw new Error(t("Elige un espacio disponible."));
         selections.push({
           date: targetDate,
           startMinute: slot.startMinute,
@@ -1125,12 +1157,12 @@ function ExplorePage({
       );
       onCheckout(result);
       onSuccess(
-        "Hemos retenido el horario durante 10 minutos. Revisa el desglose antes de simular el pago.",
+        t(
+          "Hemos retenido el horario durante 10 minutos. Revisa el desglose antes de simular el pago.",
+        ),
       );
     } catch (error) {
-      onError(
-        error instanceof Error ? error.message : "No se pudo crear la reserva.",
-      );
+      onError(errorMessage(error, "No se pudo crear la reserva."));
     } finally {
       setLocalBusy(false);
     }
@@ -1182,13 +1214,9 @@ function ExplorePage({
         buqfitApi.idempotencyKey(),
       );
       onCheckout(result);
-      onSuccess("Plazas retenidas durante 10 minutos.");
+      onSuccess(t("Plazas retenidas durante 10 minutos."));
     } catch (error) {
-      onError(
-        error instanceof Error
-          ? error.message
-          : "No se pudieron reservar esas plazas.",
-      );
+      onError(errorMessage(error));
     } finally {
       setLocalBusy(false);
     }
@@ -1199,15 +1227,13 @@ function ExplorePage({
     try {
       await buqfitApi.post(`/classes/${session.id}/waitlist`, { seats });
       onSuccess(
-        "Te has apuntado a la lista de espera. No se ha reservado ni cobrado ninguna plaza.",
+        t(
+          "Te has apuntado a la lista de espera. No se ha reservado ni cobrado ninguna plaza.",
+        ),
       );
       await loadClasses();
     } catch (error) {
-      onError(
-        error instanceof Error
-          ? error.message
-          : "No se pudo entrar en la lista de espera.",
-      );
+      onError(errorMessage(error));
     }
   }
 
@@ -1215,41 +1241,45 @@ function ExplorePage({
     <div className="bf-explore">
       <section className="bf-hero">
         <div className="bf-hero-copy">
-          <span className="bf-kicker">BIENESTAR, A TU RITMO</span>
+          <span className="bf-kicker">{t("BIENESTAR, A TU RITMO")}</span>
           <h1>
-            Tu próxima sesión empieza <em>por encontrar el lugar.</em>
+            {t("Tu próxima sesión empieza ")}
+            <em>{t("por encontrar el lugar.")}</em>
           </h1>
           <p>
-            Descubre profesionales, horarios y espacios. El precio y la
-            disponibilidad se confirman en el servidor antes de reservar.
+            {t(
+              "Descubre profesionales, horarios y espacios. El precio y la disponibilidad se confirman en el servidor antes de reservar.",
+            )}
           </p>
           <div className="bf-hero-tags">
-            <span>◷ Horarios disponibles</span>
-            <span>⌖ Valencia y en línea</span>
-            <span>◇ Reserva en un solo paso</span>
+            <span>◷ {t("Horarios disponibles")}</span>
+            <span>⌖ {t("Valencia y en línea")}</span>
+            <span>◇ {t("Reserva en un solo paso")}</span>
           </div>
         </div>
         <div className="bf-hero-card">
-          <span className="bf-card-kicker">BUQFIT CONECTA</span>
+          <span className="bf-card-kicker">{t("BUQFIT CONECTA")}</span>
           <div className="bf-orbit">
-            <span>Cliente</span>
+            <span>{t("Cliente")}</span>
             <i />
-            <span>Profesional</span>
+            <span>{t("Profesional")}</span>
             <i />
-            <span>Espacio</span>
+            <span>{t("Espacio")}</span>
           </div>
-          <p>Una reserva, coordinada de principio a fin.</p>
+          <p>{t("Una reserva, coordinada de principio a fin.")}</p>
           <div className="bf-hero-stat">
             <strong>
-              {catalog.professionals.length.toString().padStart(2, "0")}
+              {localizedNumber(catalog.professionals.length, {
+                minimumIntegerDigits: 2,
+              })}
             </strong>
-            <span>profesionales para empezar a explorar</span>
+            <span>{t("profesionales para empezar a explorar")}</span>
           </div>
         </div>
       </section>
 
       <section
-        aria-label="Buscar profesionales y sesiones"
+        aria-label={t("Buscar profesionales y sesiones")}
         className="bf-search-box"
       >
         <form
@@ -1257,14 +1287,14 @@ function ExplorePage({
           onSubmit={(event) => void searchCatalog(event)}
         >
           <label className="bf-search-label" htmlFor="bf-search">
-            ¿Qué te gustaría hacer?
+            {t("¿Qué te gustaría hacer?")}
           </label>
           <div className="bf-search-row">
             <span aria-hidden="true">⌕</span>
             <input
               id="bf-search"
               onChange={(event) => setQuery(event.currentTarget.value)}
-              placeholder="Pilates, fisioterapia, entrenamiento…"
+              placeholder={t("Pilates, fisioterapia, entrenamiento…")}
               value={query}
             />
             <button
@@ -1272,18 +1302,18 @@ function ExplorePage({
               disabled={searching}
               type="submit"
             >
-              {searching ? "Buscando…" : "Buscar"}
+              {searching ? t("Buscando…") : t("Buscar")}
             </button>
           </div>
           <div className="bf-search-caption">
-            <span>Explora sin iniciar sesión</span>
-            <span>Reserva cuando encuentres tu opción</span>
+            <span>{t("Explora sin iniciar sesión")}</span>
+            <span>{t("Reserva cuando encuentres tu opción")}</span>
           </div>
         </form>
         <div className="bf-search-side">
-          <span className="bf-kicker">A TU MANERA</span>
-          <strong>Sesiones presenciales o en línea.</strong>
-          <span>Elige profesional, fecha y modalidad.</span>
+          <span className="bf-kicker">{t("A TU MANERA")}</span>
+          <strong>{t("Sesiones presenciales o en línea.")}</strong>
+          <span>{t("Elige profesional, fecha y modalidad.")}</span>
         </div>
       </section>
 
@@ -1293,20 +1323,21 @@ function ExplorePage({
       >
         <div className="bf-section-heading">
           <div>
-            <span className="bf-kicker">RESERVA</span>
-            <h2 id="bf-booking-heading">Encuentra una sesión</h2>
+            <span className="bf-kicker">{t("RESERVA")}</span>
+            <h2 id="bf-booking-heading">{t("Encuentra una sesión")}</h2>
           </div>
           <span className="bf-step-pill">
-            01 / 03 · Elige servicio y horario
+            01 / 03 · {t("Elige servicio y horario")}
           </span>
         </div>
         {actor?.roles.includes("client") && !clientProfile?.isComplete && (
           <div className="bf-client-profile-required" role="status">
             <div>
-              <strong>Completa tu perfil para reservar</strong>
+              <strong>{t("Completa tu perfil para reservar")}</strong>
               <span>
-                Necesitamos tu nombre, un medio de contacto, tu zona y los
-                servicios que te interesan.
+                {t(
+                  "Necesitamos tu nombre, un medio de contacto, tu zona y los servicios que te interesan.",
+                )}
               </span>
             </div>
             <button
@@ -1314,14 +1345,14 @@ function ExplorePage({
               onClick={onClientProfile}
               type="button"
             >
-              Completar perfil
+              {t("Completar perfil")}
             </button>
           </div>
         )}
         <div className="bf-booking-grid">
           <div className="bf-booking-form">
             <div className="bf-field">
-              <label htmlFor="bf-service">Servicio</label>
+              <label htmlFor="bf-service">{t("Servicio")}</label>
               <select
                 id="bf-service"
                 onChange={(event) => {
@@ -1350,7 +1381,11 @@ function ExplorePage({
                   </span>
                 </div>
                 <span className="bf-rating">
-                  ★ {service.professionalRating.toFixed(1)}
+                  ★{" "}
+                  {localizedNumber(service.professionalRating, {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  })}
                 </span>
                 {serviceProfessional &&
                   serviceProfessional.credentials.length > 0 && (
@@ -1364,16 +1399,16 @@ function ExplorePage({
                             )}
                             <small>
                               {credential.kind === "complementary"
-                                ? "Formación complementaria · "
-                                : "Titulación habilitante · "}
+                                ? `${t("Formación complementaria")} · `
+                                : `${t("Titulación habilitante")} · `}
                               {credential.status === "example"
-                                ? "Revisión de ejemplo"
+                                ? t("Revisión de ejemplo")
                                 : credential.status === "verified"
-                                  ? "Revisada por BuqFit"
-                                  : "Declarada por el profesional"}
+                                  ? t("Revisada por BuqFit")
+                                  : t("Declarada por el profesional")}
                               {credential.kind === "enabling" &&
                               credential.declarationDate
-                                ? ` · Declaración ${credential.declarationDate}`
+                                ? ` · ${t("Declaración {date}", { date: credential.declarationDate })}`
                                 : ""}
                             </small>
                           </span>
@@ -1385,7 +1420,7 @@ function ExplorePage({
             )}
             <div className="bf-form-row">
               <div className="bf-field">
-                <label htmlFor="bf-mode">Modalidad</label>
+                <label htmlFor="bf-mode">{t("Modalidad")}</label>
                 <select
                   id="bf-mode"
                   onChange={(event) => {
@@ -1395,16 +1430,16 @@ function ExplorePage({
                   value={mode}
                 >
                   {BOOKING_MODES.filter((option) =>
-                    service?.modalities.includes(option.value),
+                    service?.modalities.includes(option),
                   ).map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
+                    <option key={option} value={option}>
+                      {serviceModeLabel(option)}
                     </option>
                   ))}
                 </select>
               </div>
               <div className="bf-field">
-                <label htmlFor="bf-date">Fecha de inicio</label>
+                <label htmlFor="bf-date">{t("Fecha de inicio")}</label>
                 <input
                   id="bf-date"
                   min={dateAfter(1)}
@@ -1420,7 +1455,7 @@ function ExplorePage({
             <div className="bf-form-row">
               <div className="bf-field">
                 <label htmlFor="bf-seats">
-                  {service?.format === "group" ? "Plazas" : "Personas"}
+                  {service?.format === "group" ? t("Plazas") : t("Personas")}
                 </label>
                 <input
                   id="bf-seats"
@@ -1435,7 +1470,7 @@ function ExplorePage({
                 />
               </div>
               <div className="bf-field">
-                <label htmlFor="bf-area">Zona de referencia</label>
+                <label htmlFor="bf-area">{t("Zona de referencia")}</label>
                 <select
                   id="bf-area"
                   onChange={(event) => {
@@ -1456,7 +1491,7 @@ function ExplorePage({
             </div>
             {service?.format === "individual" && (
               <div className="bf-field bf-repeat-field">
-                <label htmlFor="bf-repeat">Repetir semanalmente</label>
+                <label htmlFor="bf-repeat">{t("Repetir semanalmente")}</label>
                 <select
                   id="bf-repeat"
                   onChange={(event) =>
@@ -1464,13 +1499,15 @@ function ExplorePage({
                   }
                   value={repeatCount}
                 >
-                  <option value="1">Una sesión</option>
-                  <option value="2">2 semanas</option>
-                  <option value="3">3 semanas</option>
-                  <option value="4">4 semanas</option>
+                  <option value="1">{t("Una sesión")}</option>
+                  <option value="2">{t("2 semanas")}</option>
+                  <option value="3">{t("3 semanas")}</option>
+                  <option value="4">{t("4 semanas")}</option>
                 </select>
                 <small>
-                  El servidor vuelve a comprobar cada fecha antes de retenerlas.
+                  {t(
+                    "El servidor vuelve a comprobar cada fecha antes de retenerlas.",
+                  )}
                 </small>
               </div>
             )}
@@ -1481,26 +1518,29 @@ function ExplorePage({
               type="button"
             >
               {availabilityLoading
-                ? "Comprobando agenda…"
-                : "Ver horarios disponibles"}
+                ? t("Comprobando agenda…")
+                : t("Ver horarios disponibles")}
             </button>
             <p className="bf-private-note">
-              <strong>Privacidad:</strong> el calendario del profesional
-              permanece privado; aquí solo aparecen las opciones viables.
+              <strong>{t("Privacidad:")}</strong>{" "}
+              {t(
+                "El calendario del profesional permanece privado; aquí solo aparecen las opciones viables.",
+              )}
             </p>
           </div>
           <div className="bf-times-panel">
             {service?.format === "group" ? (
               <>
                 <div className="bf-times-heading">
-                  <span className="bf-kicker">CLASES PRÓXIMAS</span>
-                  <h3>Plazas y fechas</h3>
-                  <p>El aforo se comprueba en cada reserva.</p>
+                  <span className="bf-kicker">{t("CLASES PRÓXIMAS")}</span>
+                  <h3>{t("Plazas y fechas")}</h3>
+                  <p>{t("El aforo se comprueba en cada reserva.")}</p>
                 </div>
                 {!classes.length ? (
                   <div className="bf-empty">
-                    No hay clases publicadas para este servicio en las próximas
-                    semanas.
+                    {t(
+                      "No hay clases publicadas para este servicio en las próximas semanas.",
+                    )}
                   </div>
                 ) : (
                   <div className="bf-class-list">
@@ -1517,9 +1557,12 @@ function ExplorePage({
                               {new Date(`${session.date}T12:00:00`).getDate()}
                             </strong>
                             <span>
-                              {new Intl.DateTimeFormat("es-ES", {
-                                month: "short",
-                              }).format(new Date(`${session.date}T12:00:00`))}
+                              {new Intl.DateTimeFormat(
+                                language === "es" ? "es-ES" : "en-GB",
+                                {
+                                  month: "short",
+                                },
+                              ).format(new Date(`${session.date}T12:00:00`))}
                             </span>
                           </div>
                           <div className="bf-class-details">
@@ -1532,9 +1575,16 @@ function ExplorePage({
                             </span>
                             <small>
                               {full
-                                ? "Completa"
-                                : `${session.availableSeats} plazas disponibles`}{" "}
-                              · aforo ${session.capacity}
+                                ? t("Completa")
+                                : t("{count} plazas disponibles", {
+                                    count: localizedNumber(
+                                      session.availableSeats,
+                                    ),
+                                  })}{" "}
+                              ·{" "}
+                              {t("aforo {capacity}", {
+                                capacity: localizedNumber(session.capacity),
+                              })}
                             </small>
                           </div>
                           {full ? (
@@ -1543,7 +1593,7 @@ function ExplorePage({
                               onClick={() => void joinWaitlist(session)}
                               type="button"
                             >
-                              Lista de espera
+                              {t("Lista de espera")}
                             </button>
                           ) : (
                             <label className="bf-check-class">
@@ -1560,7 +1610,9 @@ function ExplorePage({
                                 }
                                 type="checkbox"
                               />
-                              <span>{selected ? "Elegida" : "Elegir"}</span>
+                              <span>
+                                {selected ? t("Elegida") : t("Elegir")}
+                              </span>
                             </label>
                           )}
                         </article>
@@ -1575,28 +1627,33 @@ function ExplorePage({
                     onClick={() => void bookClasses()}
                     type="button"
                   >
-                    Continuar con {pickedClassIds.length} fecha
-                    {pickedClassIds.length === 1 ? "" : "s"}
+                    {t("Continuar con {count} {unit}", {
+                      count: localizedNumber(pickedClassIds.length),
+                      unit:
+                        pickedClassIds.length === 1 ? t("fecha") : t("fechas"),
+                    })}
                   </button>
                 )}
               </>
             ) : (
               <>
                 <div className="bf-times-heading">
-                  <span className="bf-kicker">HORARIOS DISPONIBLES</span>
+                  <span className="bf-kicker">{t("HORARIOS DISPONIBLES")}</span>
                   <h3>{formatDate(date)}</h3>
                   <p>
-                    Bloques de {service?.durationMinutes ?? 0} min · horario
-                    local
+                    {t("Bloques de {minutes} min · horario local", {
+                      minutes: localizedNumber(service?.durationMinutes ?? 0),
+                    })}
                   </p>
                 </div>
                 {!slots.length ? (
                   <div className="bf-empty">
                     <span className="bf-empty-icon">◷</span>
-                    <strong>Elige un día para ver opciones.</strong>
+                    <strong>{t("Elige un día para ver opciones.")}</strong>
                     <span>
-                      Solo mostramos horarios que cumplen agenda, desplazamiento
-                      y disponibilidad del espacio.
+                      {t(
+                        "Solo mostramos horarios que cumplen agenda, desplazamiento y disponibilidad del espacio.",
+                      )}
                     </span>
                   </div>
                 ) : (
@@ -1620,7 +1677,7 @@ function ExplorePage({
                           slot.spaces.length > 0 && (
                             <div className="bf-slot-space">
                               <label htmlFor={`bf-space-${slot.startMinute}`}>
-                                en
+                                {t("en")}
                               </label>
                               <select
                                 id={`bf-space-${slot.startMinute}`}
@@ -1654,8 +1711,9 @@ function ExplorePage({
             <div className="bf-pricing-note">
               <span>€</span>
               <p>
-                Precio final calculado por BuqFit al crear el checkout. Incluye
-                el desglose antes de simular el pago.
+                {t(
+                  "Precio final calculado por BuqFit al crear el checkout. Incluye el desglose antes de simular el pago.",
+                )}
               </p>
             </div>
           </div>
@@ -1665,10 +1723,14 @@ function ExplorePage({
       <section aria-labelledby="bf-discovery-title" className="bf-discovery">
         <div className="bf-section-heading">
           <div>
-            <span className="bf-kicker">PARA DESCUBRIR</span>
-            <h2 id="bf-discovery-title">Servicios destacados</h2>
+            <span className="bf-kicker">{t("PARA DESCUBRIR")}</span>
+            <h2 id="bf-discovery-title">{t("Servicios destacados")}</h2>
           </div>
-          <span className="bf-muted">{catalog.services.length} servicios</span>
+          <span className="bf-muted">
+            {t("{count} servicios", {
+              count: localizedNumber(catalog.services.length),
+            })}
+          </span>
         </div>
         <div className="bf-service-grid">
           {catalog.services.map((item, index) =>
@@ -1707,19 +1769,26 @@ function ExplorePage({
                   <div className="bf-service-body">
                     <div className="bf-service-meta">
                       <span>{item.category}</span>
-                      <span>★ {item.professionalRating.toFixed(1)}</span>
+                      <span>
+                        ★{" "}
+                        {localizedNumber(item.professionalRating, {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        })}
+                      </span>
                     </div>
                     <h3>{item.name}</h3>
                     <p>{item.description}</p>
                     <div className="bf-service-delivery">
                       <span>
                         {item.format === "individual"
-                          ? document.documentElement.lang.startsWith("en")
-                            ? "One-to-one session"
-                            : "Sesión individual"
-                          : document.documentElement.lang.startsWith("en")
-                            ? `Group session · up to ${item.groupCapacity ?? "—"}`
-                            : `Sesión grupal · hasta ${item.groupCapacity ?? "—"}`}
+                          ? t("Sesión individual")
+                          : t("Sesión grupal · hasta {capacity}", {
+                              capacity:
+                                item.groupCapacity === null
+                                  ? "—"
+                                  : localizedNumber(item.groupCapacity),
+                            })}
                       </span>
                       <span>
                         {item.modalities.map(serviceModeLabel).join(" · ")}
@@ -1727,11 +1796,7 @@ function ExplorePage({
                     </div>
                     {item.requiredEquipment.length > 0 && (
                       <p className="bf-service-equipment-note">
-                        <strong>
-                          {document.documentElement.lang.startsWith("en")
-                            ? "Required equipment: "
-                            : "Material necesario: "}
-                        </strong>
+                        <strong>{t("Material necesario: ")}</strong>
                         {item.requiredEquipment.join(" · ")}
                       </p>
                     )}
@@ -1740,9 +1805,11 @@ function ExplorePage({
                         <span>
                           {professional.yearsExperience === null
                             ? null
-                            : document.documentElement.lang.startsWith("en")
-                              ? `${professional.yearsExperience} years of experience`
-                              : `${professional.yearsExperience} años de experiencia`}
+                            : t("{years} años de experiencia", {
+                                years: localizedNumber(
+                                  professional.yearsExperience,
+                                ),
+                              })}
                         </span>
                         <span>
                           {professional.languages
@@ -1753,20 +1820,14 @@ function ExplorePage({
                             .join(" · ")}
                         </span>
                         <span>
-                          {document.documentElement.lang.startsWith("en")
-                            ? `Area: ${professional.publicZone}`
-                            : `Zona: ${professional.publicZone}`}
+                          {t("Zona: {zone}", { zone: professional.publicZone })}
                         </span>
                         {professional.trainingApproach && (
                           <p>{professional.trainingApproach}</p>
                         )}
                         {professional.specialties.length > 0 && (
                           <p>
-                            <strong>
-                              {document.documentElement.lang.startsWith("en")
-                                ? "Specialties: "
-                                : "Especialidades: "}
-                            </strong>
+                            <strong>{t("Especialidades: ")}</strong>
                             {professional.specialties
                               .map(professionalTagLabel)
                               .join(" · ")}
@@ -1774,11 +1835,7 @@ function ExplorePage({
                         )}
                         {professional.clientGroups.length > 0 && (
                           <p>
-                            <strong>
-                              {document.documentElement.lang.startsWith("en")
-                                ? "Works with: "
-                                : "Acompaña a: "}
-                            </strong>
+                            <strong>{t("Acompaña a: ")}</strong>
                             {professional.clientGroups
                               .map(professionalTagLabel)
                               .join(" · ")}
@@ -1787,9 +1844,7 @@ function ExplorePage({
                         {professional.spaces.length > 0 && (
                           <p>
                             <strong>
-                              {document.documentElement.lang.startsWith("en")
-                                ? "Gym links declared by the trainer: "
-                                : "Gimnasios declarados por el profesional: "}
+                              {t("Gimnasios declarados por el profesional: ")}
                             </strong>
                             {professional.spaces
                               .map(
@@ -1806,19 +1861,13 @@ function ExplorePage({
                             rel="noreferrer"
                             target="_blank"
                           >
-                            {document.documentElement.lang.startsWith("en")
-                              ? "Watch introduction"
-                              : "Ver presentación"}
+                            {t("Ver presentación")}
                           </a>
                         )}
                         {professional.gallery.length > 0 && (
                           <div
                             className="bf-service-gallery"
-                            aria-label={
-                              document.documentElement.lang.startsWith("en")
-                                ? "Trainer gallery"
-                                : "Galería del profesional"
-                            }
+                            aria-label={t("Galería del profesional")}
                           >
                             {professional.gallery.slice(0, 3).map((photo) => (
                               <img key={photo.id} src={photo.url} alt="" />
@@ -1827,9 +1876,17 @@ function ExplorePage({
                         )}
                         <div className="bf-public-credential-group">
                           <strong>
-                            {document.documentElement.lang.startsWith("en")
-                              ? `Profession for this service: ${qualificationProfessionLabel(item.qualificationProfessionName)} · ${qualificationScopeLabel(item.qualificationScopeCode)}`
-                              : `Profesión aplicable a este servicio: ${qualificationProfessionLabel(item.qualificationProfessionName)} · ${qualificationScopeLabel(item.qualificationScopeCode)}`}
+                            {t(
+                              "Profesión aplicable a este servicio: {profession} · {scope}",
+                              {
+                                profession: qualificationProfessionLabel(
+                                  item.qualificationProfessionName,
+                                ),
+                                scope: qualificationScopeLabel(
+                                  item.qualificationScopeCode,
+                                ),
+                              },
+                            )}
                           </strong>
                           {enablingCredentials.map(
                             (credential, credentialIndex) => (
@@ -1840,22 +1897,10 @@ function ExplorePage({
                                 <strong>{credential.title}</strong>
                                 <small>
                                   {credential.status === "example"
-                                    ? document.documentElement.lang.startsWith(
-                                        "en",
-                                      )
-                                      ? "Local demo review"
-                                      : "Revisión de ejemplo local"
+                                    ? t("Revisión de ejemplo local")
                                     : credential.status === "verified"
-                                      ? document.documentElement.lang.startsWith(
-                                          "en",
-                                        )
-                                        ? "Reviewed by BuqFit"
-                                        : "Revisada por BuqFit"
-                                      : document.documentElement.lang.startsWith(
-                                            "en",
-                                          )
-                                        ? "Declared by the professional"
-                                        : "Declarada por el profesional"}
+                                      ? t("Revisada por BuqFit")
+                                      : t("Declarada por el profesional")}
                                 </small>
                               </span>
                             ),
@@ -1863,11 +1908,7 @@ function ExplorePage({
                         </div>
                         {complementaryCredentials.length > 0 && (
                           <div className="bf-public-credential-group">
-                            <strong>
-                              {document.documentElement.lang.startsWith("en")
-                                ? "Complementary training"
-                                : "Formación complementaria"}
-                            </strong>
+                            <strong>{t("Formación complementaria")}</strong>
                             {complementaryCredentials.map(
                               (credential, credentialIndex) => (
                                 <span
@@ -1877,22 +1918,10 @@ function ExplorePage({
                                   <strong>{credential.title}</strong>
                                   <small>
                                     {credential.status === "example"
-                                      ? document.documentElement.lang.startsWith(
-                                          "en",
-                                        )
-                                        ? "Local demo review"
-                                        : "Revisión de ejemplo local"
+                                      ? t("Revisión de ejemplo local")
                                       : credential.status === "verified"
-                                        ? document.documentElement.lang.startsWith(
-                                            "en",
-                                          )
-                                          ? "Reviewed by BuqFit"
-                                          : "Revisada por BuqFit"
-                                        : document.documentElement.lang.startsWith(
-                                              "en",
-                                            )
-                                          ? "Declared by the professional"
-                                          : "Declarada por el profesional"}
+                                        ? t("Revisada por BuqFit")
+                                        : t("Declarada por el profesional")}
                                   </small>
                                 </span>
                               ),
@@ -1903,18 +1932,14 @@ function ExplorePage({
                     )}
                     {item.preparationNotes && (
                       <p className="bf-service-preparation">
-                        <strong>
-                          {document.documentElement.lang.startsWith("en")
-                            ? "Before the session: "
-                            : "Antes de la sesión: "}
-                        </strong>
+                        <strong>{t("Antes de la sesión: ")}</strong>
                         {item.preparationNotes}
                       </p>
                     )}
                     <p className="bf-service-policy">
-                      {document.documentElement.lang.startsWith("en")
-                        ? `Cancellation notice: ${item.cancellationNoticeHours} h`
-                        : `Antelación para cancelar: ${item.cancellationNoticeHours} h`}
+                      {t("Antelación para cancelar: {hours} h", {
+                        hours: localizedNumber(item.cancellationNoticeHours),
+                      })}
                     </p>
                     {professional?.reviews[0] && (
                       <blockquote className="bf-service-review">
@@ -1924,12 +1949,11 @@ function ExplorePage({
                     )}
                     <div className="bf-service-bottom">
                       <span>
-                        {item.professionalName} · {item.durationMinutes} min
+                        {item.professionalName} ·{" "}
+                        {localizedNumber(item.durationMinutes)} min
                       </span>
                       <strong>
-                        {document.documentElement.lang.startsWith("en")
-                          ? `${money(item.priceCents)} ${item.format === "group" ? "per person" : "per session"}`
-                          : `${money(item.priceCents)} ${item.format === "group" ? "por persona" : "por sesión"}`}
+                        {`${money(item.priceCents)} ${item.format === "group" ? t("por persona") : t("por sesión")}`}
                       </strong>
                     </div>
                     <button
@@ -1941,9 +1965,7 @@ function ExplorePage({
                       }}
                       type="button"
                     >
-                      {document.documentElement.lang.startsWith("en")
-                        ? "Choose this service"
-                        : "Elegir este servicio"}{" "}
+                      {t("Elegir este servicio")}{" "}
                       <span aria-hidden="true">→</span>
                     </button>
                   </div>
@@ -1954,19 +1976,19 @@ function ExplorePage({
         </div>
         {!catalog.services.length && (
           <div className="bf-empty">
-            No hay servicios para mostrar. Intenta otra búsqueda.
+            {t("No hay servicios para mostrar. Intenta otra búsqueda.")}
           </div>
         )}
         {catalog.spaces.length > 0 && (
           <div className="bf-space-strip">
             <div>
-              <span className="bf-kicker">ESPACIOS DISPONIBLES</span>
-              <h3>El sitio también forma parte de la sesión.</h3>
+              <span className="bf-kicker">{t("ESPACIOS DISPONIBLES")}</span>
+              <h3>{t("El sitio también forma parte de la sesión.")}</h3>
             </div>
             <div className="bf-space-chips">
               {catalog.spaces.slice(0, 5).map((space) => (
                 <span key={space.id}>
-                  <b>{space.kind === "gym" ? "⌂" : "◇"}</b>
+                  <b aria-hidden="true">{space.kind === "gym" ? "⌂" : "◇"}</b>
                   {space.name}
                   <small>{space.locationName}</small>
                 </span>
@@ -1978,11 +2000,12 @@ function ExplorePage({
       {!actor && (
         <section className="bf-signin-cta">
           <div>
-            <span className="bf-kicker">¿LISTA PARA RESERVAR?</span>
-            <h2>Prueba el recorrido con un perfil local.</h2>
+            <span className="bf-kicker">{t("¿LISTA PARA RESERVAR?")}</span>
+            <h2>{t("Prueba el recorrido con un perfil local.")}</h2>
             <p>
-              La sesión se guarda en el servidor y puedes cambiar entre cliente,
-              profesional, gestor y revisor de credenciales.
+              {t(
+                "La sesión se guarda en el servidor y puedes cambiar entre cliente, profesional, gestor y revisor de credenciales.",
+              )}
             </p>
           </div>
           <button
@@ -1990,7 +2013,7 @@ function ExplorePage({
             onClick={onLogin}
             type="button"
           >
-            Elegir perfil de prueba <span>→</span>
+            {t("Elegir perfil de prueba")} <span aria-hidden="true">→</span>
           </button>
         </section>
       )}
@@ -2009,6 +2032,7 @@ function ProfessionalPage({
   onFeedback: (feedback: Feedback) => void;
   onCatalogRefresh: () => Promise<void>;
 }) {
+  const { t, errorMessage } = useI18n();
   const [preferences, setPreferences] =
     useState<ProfessionalPreferences | null>(null);
   const [busy, setBusy] = useState(false);
@@ -2025,10 +2049,7 @@ function ProfessionalPage({
       .catch((error: unknown) =>
         onFeedback({
           kind: "error",
-          message:
-            error instanceof Error
-              ? error.message
-              : "No se pudieron cargar las preferencias.",
+          message: errorMessage(error),
         }),
       );
     return () => {
@@ -2065,13 +2086,14 @@ function ProfessionalPage({
       setPreferences(saved);
       onFeedback({
         kind: "success",
-        message:
+        message: t(
           "Preferencias actualizadas. La disponibilidad futura las tendrá en cuenta.",
+        ),
       });
     } catch (error) {
       onFeedback({
         kind: "error",
-        message: error instanceof Error ? error.message : "No se pudo guardar.",
+        message: errorMessage(error),
       });
     } finally {
       setBusy(false);
@@ -2083,17 +2105,18 @@ function ProfessionalPage({
     <section className="bf-page">
       <div className="bf-page-hero">
         <div>
-          <span className="bf-kicker">PERFIL PROFESIONAL</span>
-          <h1>Tu forma de trabajar.</h1>
+          <span className="bf-kicker">{t("PERFIL PROFESIONAL")}</span>
+          <h1>{t("Tu forma de trabajar.")}</h1>
           <p>
-            Configura la zona, los desplazamientos y las modalidades que el
-            servidor usará para calcular huecos viables.
+            {t(
+              "Configura la zona, los desplazamientos y las modalidades que el servidor usará para calcular huecos viables.",
+            )}
           </p>
         </div>
         <div className="bf-preference-stat">
-          <span>RADIO MÁXIMO</span>
+          <span>{t("RADIO MÁXIMO")}</span>
           <strong>{preferences?.maxRadiusKm ?? "—"} km</strong>
-          <small>desde tu ubicación base</small>
+          <small>{t("desde tu ubicación base")}</small>
         </div>
       </div>
       <div className="bf-settings-grid">
@@ -2103,18 +2126,18 @@ function ProfessionalPage({
         >
           <div className="bf-panel-heading">
             <div>
-              <span className="bf-kicker">PREFERENCIAS</span>
-              <h2>Agenda y desplazamientos</h2>
+              <span className="bf-kicker">{t("PREFERENCIAS")}</span>
+              <h2>{t("Agenda y desplazamientos")}</h2>
             </div>
-            <span className="bf-local-tag">Guardado en PostgreSQL</span>
+            <span className="bf-local-tag">{t("Guardado en PostgreSQL")}</span>
           </div>
           {!preferences ? (
-            <p>Cargando preferencias…</p>
+            <p>{t("Cargando preferencias…")}</p>
           ) : (
             <>
               <div className="bf-field">
                 <label htmlFor="bf-training-approach">
-                  Enfoque de entrenamiento
+                  {t("Enfoque de entrenamiento")}
                 </label>
                 <input
                   id="bf-training-approach"
@@ -2128,7 +2151,7 @@ function ProfessionalPage({
               <div className="bf-form-row">
                 <div className="bf-field">
                   <label htmlFor="bf-years-experience">
-                    Años de experiencia
+                    {t("Años de experiencia")}
                   </label>
                   <input
                     id="bf-years-experience"
@@ -2146,7 +2169,7 @@ function ProfessionalPage({
                   />
                 </div>
                 <div className="bf-field">
-                  <label htmlFor="bf-languages">Idiomas</label>
+                  <label htmlFor="bf-languages">{t("Idiomas")}</label>
                   <select
                     id="bf-languages"
                     multiple
@@ -2166,12 +2189,12 @@ function ProfessionalPage({
                     <option value="fr">Français</option>
                     <option value="it">Italiano</option>
                     <option value="de">Deutsch</option>
-                    <option value="other">Otro</option>
+                    <option value="other">{t("Otro")}</option>
                   </select>
                 </div>
               </div>
               <div className="bf-field">
-                <label htmlFor="bf-base-location">Ubicación base</label>
+                <label htmlFor="bf-base-location">{t("Ubicación base")}</label>
                 <select
                   id="bf-base-location"
                   onChange={(event) =>
@@ -2191,14 +2214,14 @@ function ProfessionalPage({
               <div className="bf-form-row">
                 <NumberField
                   id="bf-radius"
-                  label="Radio máximo (km)"
+                  label={t("Radio máximo (km)")}
                   value={preferences.maxRadiusKm}
                   max={200}
                   onChange={(value) => patch({ maxRadiusKm: value })}
                 />
                 <NumberField
                   id="bf-travel"
-                  label="Desplazamiento máximo (min)"
+                  label={t("Desplazamiento máximo (min)")}
                   value={preferences.maxTravelMinutes}
                   max={360}
                   onChange={(value) => patch({ maxTravelMinutes: value })}
@@ -2206,22 +2229,22 @@ function ProfessionalPage({
               </div>
               <NumberField
                 id="bf-buffer"
-                label="Margen entre sesiones (min)"
+                label={t("Margen entre sesiones (min)")}
                 value={preferences.bufferMinutes}
                 max={180}
                 onChange={(value) => patch({ bufferMinutes: value })}
               />
               <fieldset className="bf-modality-fieldset">
-                <legend>Modalidades que ofreces</legend>
+                <legend>{t("Modalidades que ofreces")}</legend>
                 <div className="bf-modality-grid">
                   {BOOKING_MODES.map((item) => (
-                    <label key={item.value}>
+                    <label key={item}>
                       <input
-                        checked={preferences.modalities.includes(item.value)}
-                        onChange={() => toggleMode(item.value)}
+                        checked={preferences.modalities.includes(item)}
+                        onChange={() => toggleMode(item)}
                         type="checkbox"
                       />
-                      <span>{item.label}</span>
+                      <span>{serviceModeLabel(item)}</span>
                     </label>
                   ))}
                 </div>
@@ -2231,7 +2254,7 @@ function ProfessionalPage({
                 disabled={busy}
                 type="submit"
               >
-                {busy ? "Guardando…" : "Guardar preferencias"}
+                {busy ? t("Guardando…") : t("Guardar preferencias")}
               </button>
             </>
           )}
@@ -2249,10 +2272,10 @@ function ProfessionalPage({
             </span>
           )}
           <span className="bf-kicker">
-            {professional?.headline ?? "Profesional"}
+            {professional?.headline ?? t("Profesional")}
           </span>
           <h2>{professional?.name ?? actor.name}</h2>
-          <p>{professional?.bio ?? "Tu perfil profesional."}</p>
+          <p>{professional?.bio ?? t("Tu perfil profesional.")}</p>
           <span className="bf-location-pill">
             ⌖ {professional?.publicZone ?? "València"}
           </span>
@@ -2272,11 +2295,7 @@ function ProfessionalPage({
           <div className="bf-divider" />
           {(professional?.spaces ?? []).length > 0 && (
             <div className="bf-profile-linked-gyms">
-              <strong>
-                {document.documentElement.lang === "en"
-                  ? "Works at"
-                  : "Entrena en"}
-              </strong>
+              <strong>{t("Entrena en")}</strong>
               {professional?.spaces.map((space) => (
                 <span key={space.id}>
                   {space.name} · {space.locationName}
@@ -2291,13 +2310,14 @@ function ProfessionalPage({
             >
               <p>“{review.body}”</p>
               <cite>
-                {review.reviewerName} · {review.rating}/5
+                {review.reviewerName} · {localizedNumber(review.rating)}/5
               </cite>
             </blockquote>
           ))}
           <p className="bf-privacy-note">
-            La agenda privada no se enseña al público. BuqFit publica solo los
-            huecos que cumplen tus horarios y el tiempo de viaje.
+            {t(
+              "La agenda privada no se enseña al público. BuqFit publica solo los huecos que cumplen tus horarios y el tiempo de viaje.",
+            )}
           </p>
         </aside>
       </div>
@@ -2351,6 +2371,7 @@ function SpacesPage({
   spaces: Space[];
   onFeedback: (feedback: Feedback) => void;
 }) {
+  const { t, language, errorMessage } = useI18n();
   const [ownedSpaces, setOwnedSpaces] = useState<Space[]>([]);
   const [selectedSpaceId, setSelectedSpaceId] = useState("");
   const [metrics, setMetrics] = useState<SpaceMetrics | null>(null);
@@ -2372,10 +2393,7 @@ function SpacesPage({
       .catch((error: unknown) =>
         onFeedback({
           kind: "error",
-          message:
-            error instanceof Error
-              ? error.message
-              : "No se pudieron cargar los espacios.",
+          message: errorMessage(error),
         }),
       )
       .finally(() => {
@@ -2404,10 +2422,7 @@ function SpacesPage({
       .catch((error: unknown) =>
         onFeedback({
           kind: "error",
-          message:
-            error instanceof Error
-              ? error.message
-              : "No se pudieron cargar las métricas.",
+          message: errorMessage(error),
         }),
       );
     return () => {
@@ -2425,27 +2440,32 @@ function SpacesPage({
     <section className="bf-page">
       <div className="bf-page-hero">
         <div>
-          <span className="bf-kicker">GESTIÓN DE ESPACIOS</span>
-          <h1>Tu espacio en movimiento.</h1>
+          <span className="bf-kicker">{t("GESTIÓN DE ESPACIOS")}</span>
+          <h1>{t("Tu espacio en movimiento.")}</h1>
           <p>
-            Consulta reservas confirmadas y una estimación de uso e ingresos
-            desde los datos persistidos.
+            {t(
+              "Consulta reservas confirmadas y una estimación de uso e ingresos desde los datos persistidos.",
+            )}
           </p>
         </div>
         <div className="bf-preference-stat">
-          <span>INVENTARIO VINCULADO</span>
-          <strong>{ownedSpaceRows.length.toString().padStart(2, "0")}</strong>
-          <small>espacios</small>
+          <span>{t("INVENTARIO VINCULADO")}</span>
+          <strong>
+            {localizedNumber(ownedSpaceRows.length, {
+              minimumIntegerDigits: 2,
+            })}
+          </strong>
+          <small>{t("espacios")}</small>
         </div>
       </div>
       {loading ? (
-        <div className="bf-empty">Cargando inventario…</div>
+        <div className="bf-empty">{t("Cargando inventario…")}</div>
       ) : !ownedSpaceRows.length ? (
-        <NoAccess message="Esta cuenta no tiene espacios vinculados." />
+        <NoAccess message={t("Esta cuenta no tiene espacios vinculados.")} />
       ) : (
         <>
           <div className="bf-space-select-row">
-            <label htmlFor="bf-owned-space">Espacio</label>
+            <label htmlFor="bf-owned-space">{t("Espacio")}</label>
             <select
               id="bf-owned-space"
               onChange={(event) =>
@@ -2459,13 +2479,13 @@ function SpacesPage({
                 </option>
               ))}
             </select>
-            <span>Próximos 30 días</span>
+            <span>{t("Próximos 30 días")}</span>
           </div>
           {selected && (
             <section className="bf-space-overview">
               <div className="bf-space-overview-art">
                 <span className="bf-kicker">
-                  {selected.kind === "gym" ? "GIMNASIO" : "SALA"} ·{" "}
+                  {selected.kind === "gym" ? t("GIMNASIO") : t("SALA")} ·{" "}
                   {selected.locationName}
                 </span>
                 <h2>{selected.name}</h2>
@@ -2477,44 +2497,52 @@ function SpacesPage({
                 </div>
               </div>
               <div className="bf-space-capacity">
-                <span className="bf-kicker">USO DEL ESPACIO</span>
-                <strong>{utilization}%</strong>
+                <span className="bf-kicker">{t("USO DEL ESPACIO")}</span>
+                <strong>
+                  {new Intl.NumberFormat(
+                    language === "es" ? "es-ES" : "en-GB",
+                    { style: "percent", maximumFractionDigits: 0 },
+                  ).format(utilization / 100)}
+                </strong>
                 <div className="bf-progress">
                   <span style={{ width: `${utilization}%` }} />
                 </div>
                 <small>
-                  {metrics?.bookedMinutes ?? 0} min reservados de{" "}
-                  {metrics?.openMinutes ?? 0} min abiertos
+                  {t("{booked} min reservados de {open} min abiertos", {
+                    booked: localizedNumber(metrics?.bookedMinutes ?? 0),
+                    open: localizedNumber(metrics?.openMinutes ?? 0),
+                  })}
                 </small>
               </div>
             </section>
           )}
           <div className="bf-metrics-grid">
             <MetricCard
-              label="Reservas confirmadas"
-              value={String(metrics?.confirmedOccurrences ?? 0)}
-              foot="en el periodo seleccionado"
+              label={t("Reservas confirmadas")}
+              value={localizedNumber(metrics?.confirmedOccurrences ?? 0)}
+              foot={t("en el periodo seleccionado")}
             />
             <MetricCard
-              label="Tiempo reservado"
-              value={`${((metrics?.bookedMinutes ?? 0) / 60).toLocaleString("es-ES", { maximumFractionDigits: 1 })} h`}
-              foot="según las fechas elegidas"
+              label={t("Tiempo reservado")}
+              value={`${((metrics?.bookedMinutes ?? 0) / 60).toLocaleString(language === "es" ? "es-ES" : "en-GB", { maximumFractionDigits: 1 })} h`}
+              foot={t("según las fechas elegidas")}
             />
             <MetricCard
-              label="Ingresos brutos"
+              label={t("Ingresos brutos")}
               value={money(metrics?.grossEarningsCents ?? 0)}
-              foot="reservas pagadas del espacio"
+              foot={t("reservas pagadas del espacio")}
             />
             <MetricCard
-              label="Estimación neta"
+              label={t("Estimación neta")}
               value={money(metrics?.estimatedOwnerEarningsCents ?? 0)}
-              foot="tras la comisión de muestra"
+              foot={t("tras la comisión de muestra")}
               highlight
             />
           </div>
           <p className="bf-note">
-            Las métricas excluyen retenciones y pagos fallidos. Las tarifas y
-            comisiones siguen siendo datos de prueba.
+            {t(
+              "Las métricas excluyen retenciones y pagos fallidos. Las tarifas y comisiones siguen siendo datos de prueba.",
+            )}
           </p>
         </>
       )}
@@ -2553,6 +2581,7 @@ function RequestsPage({
   onRefresh: () => Promise<void>;
   onFeedback: (feedback: Feedback) => void;
 }) {
+  const { t, language, errorMessage } = useI18n();
   const [busyId, setBusyId] = useState<string | null>(null);
   const related = requests
     .filter(
@@ -2560,7 +2589,7 @@ function RequestsPage({
         request.senderActorId === actor.actorId ||
         request.recipientActorId === actor.actorId,
     )
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt, language));
 
   async function markRead(request: InformationRequest): Promise<void> {
     setBusyId(request.id);
@@ -2570,10 +2599,7 @@ function RequestsPage({
     } catch (error) {
       onFeedback({
         kind: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "No se pudo marcar como leída.",
+        message: errorMessage(error),
       });
     } finally {
       setBusyId(null);
@@ -2584,16 +2610,16 @@ function RequestsPage({
     <section className="bf-page">
       <div className="bf-page-hero">
         <div>
-          <span className="bf-kicker">INFORMACIÓN DE RESERVA</span>
-          <h1>Solicitudes</h1>
+          <span className="bf-kicker">{t("INFORMACIÓN DE RESERVA")}</span>
+          <h1>{t("Solicitudes")}</h1>
           <p>
-            El profesional puede pedir información al cliente o al gestor
-            vinculado a una reserva. El destinatario puede leerla; aquí no hay
-            chat ni respuestas.
+            {t(
+              "El profesional puede pedir información al cliente o al gestor vinculado a una reserva. El destinatario puede leerla; aquí no hay chat ni respuestas.",
+            )}
           </p>
         </div>
         <div className="bf-preference-stat">
-          <span>NO LEÍDAS</span>
+          <span>{t("NO LEÍDAS")}</span>
           <strong>
             {
               related.filter(
@@ -2602,14 +2628,16 @@ function RequestsPage({
               ).length
             }
           </strong>
-          <small>para este perfil</small>
+          <small>{t("para este perfil")}</small>
         </div>
       </div>
       {!related.length ? (
         <div className="bf-empty bf-empty-large">
-          <strong>No hay solicitudes.</strong>
+          <strong>{t("No hay solicitudes.")}</strong>
           <span>
-            Las solicitudes relacionadas con tus reservas aparecerán aquí.
+            {t(
+              "Las solicitudes relacionadas con tus reservas aparecerán aquí.",
+            )}
           </span>
         </div>
       ) : (
@@ -2625,13 +2653,17 @@ function RequestsPage({
                   <span
                     className={`bf-request-direction ${received ? "is-incoming" : "is-outgoing"}`}
                   >
-                    {received ? "Recibida" : "Enviada"}
+                    {received ? t("Recibida") : t("Enviada")}
                   </span>
                   <time dateTime={request.createdAt}>
-                    {new Intl.DateTimeFormat("es-ES", {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    }).format(new Date(request.createdAt))}
+                    {new Intl.DateTimeFormat(
+                      language === "es" ? "es-ES" : "en-GB",
+                      {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                        timeZone: "Europe/Madrid",
+                      },
+                    ).format(new Date(request.createdAt))}
                   </time>
                 </div>
                 <h2>
@@ -2639,9 +2671,9 @@ function RequestsPage({
                 </h2>
                 <p className="bf-request-participants">
                   {received
-                    ? `De ${request.senderName}`
-                    : `Para ${request.recipientName}`}{" "}
-                  · reserva vinculada
+                    ? t("De {name}", { name: request.senderName })
+                    : t("Para {name}", { name: request.recipientName })}{" "}
+                  · {t("reserva vinculada")}
                 </p>
                 <div className="bf-request-body">{request.body}</div>
                 {received && !request.readAt && (
@@ -2651,11 +2683,11 @@ function RequestsPage({
                     onClick={() => void markRead(request)}
                     type="button"
                   >
-                    Marcar como leída
+                    {t("Marcar como leída")}
                   </button>
                 )}
                 {received && request.readAt && (
-                  <small className="bf-read-state">Leída</small>
+                  <small className="bf-read-state">{t("Leída")}</small>
                 )}
               </article>
             );
@@ -2677,6 +2709,7 @@ function CheckoutDialog({
   onClose: () => void;
   onPay: (outcome: "success" | "failure" | "expired") => Promise<void>;
 }) {
+  const { t, language } = useI18n();
   const canPay = checkout.status === "pending";
   return (
     <div
@@ -2693,11 +2726,11 @@ function CheckoutDialog({
       >
         <div className="bf-dialog-head">
           <div>
-            <span className="bf-kicker">CHECKOUT LOCAL</span>
-            <h2 id="bf-checkout-title">Revisa tu reserva</h2>
+            <span className="bf-kicker">{t("CHECKOUT LOCAL")}</span>
+            <h2 id="bf-checkout-title">{t("Revisa tu reserva")}</h2>
           </div>
           <button
-            aria-label="Cerrar"
+            aria-label={t("Cerrar")}
             className="bf-close"
             disabled={busy}
             onClick={onClose}
@@ -2707,16 +2740,18 @@ function CheckoutDialog({
           </button>
         </div>
         <p>
-          El precio ha sido calculado por el servidor. Las fechas y plazas
-          quedan retenidas durante 10 minutos.
+          {t(
+            "El precio ha sido calculado por el servidor. Las fechas y plazas quedan retenidas durante 10 minutos.",
+          )}
         </p>
         {checkout.holdExpiresAt && (
           <div className="bf-hold-timer">
-            <span>Retención hasta</span>
+            <span>{t("Retención hasta")}</span>
             <strong>
-              {new Intl.DateTimeFormat("es-ES", {
+              {new Intl.DateTimeFormat(language === "es" ? "es-ES" : "en-GB", {
                 dateStyle: "short",
                 timeStyle: "short",
+                timeZone: "Europe/Madrid",
               }).format(new Date(checkout.holdExpiresAt))}
             </strong>
           </div>
@@ -2732,18 +2767,20 @@ function CheckoutDialog({
         <ul className="bf-price-lines">
           {checkout.lines.map((line, index) => (
             <li key={`${line.occurrenceId}-${line.kind}-${index}`}>
-              <span>{line.description}</span>
+              <span>{checkoutLineLabel(line.kind, t)}</span>
               <strong>{money(line.amountCents)}</strong>
             </li>
           ))}
         </ul>
         <div className="bf-checkout-total">
-          <span>Total</span>
+          <span>{t("Total")}</span>
           <strong>{money(checkout.totalCents)}</strong>
         </div>
         {canPay ? (
           <div className="bf-payment-options">
-            <span className="bf-kicker">ELIGE EL RESULTADO DE PRUEBA</span>
+            <span className="bf-kicker">
+              {t("ELIGE EL RESULTADO DE PRUEBA")}
+            </span>
             <div className="bf-payment-buttons">
               <button
                 className="bf-button bf-button-primary"
@@ -2751,7 +2788,7 @@ function CheckoutDialog({
                 onClick={() => void onPay("success")}
                 type="button"
               >
-                {busy ? "Procesando…" : "Pago correcto"}
+                {busy ? t("Procesando…") : t("Pago correcto")}
               </button>
               <button
                 className="bf-button bf-button-outline"
@@ -2759,7 +2796,7 @@ function CheckoutDialog({
                 onClick={() => void onPay("failure")}
                 type="button"
               >
-                Simular fallo
+                {t("Simular fallo")}
               </button>
               <button
                 className="bf-button bf-button-danger"
@@ -2767,33 +2804,33 @@ function CheckoutDialog({
                 onClick={() => void onPay("expired")}
                 type="button"
               >
-                Simular caducidad
+                {t("Simular caducidad")}
               </button>
             </div>
             <small>
-              La pasarela es ficticia y no solicita datos bancarios.
+              {t("La pasarela es ficticia y no solicita datos bancarios.")}
             </small>
           </div>
         ) : (
           <div className={`bf-checkout-result bf-result-${checkout.status}`}>
             <strong>
               {checkout.status === "paid"
-                ? "Reserva confirmada"
+                ? t("Reserva confirmada")
                 : checkout.status === "expired"
-                  ? "Retención caducada"
-                  : "Pago fallido"}
+                  ? t("Retención caducada")
+                  : t("Pago fallido")}
             </strong>
             <span>
               {checkout.status === "paid"
-                ? "La reserva quedó guardada en la base local."
-                : "No se ha confirmado ni cobrado una reserva."}
+                ? t("La reserva quedó guardada en la base local.")
+                : t("No se ha confirmado ni cobrado una reserva.")}
             </span>
             <button
               className="bf-button bf-button-dark"
               onClick={onClose}
               type="button"
             >
-              Cerrar
+              {t("Cerrar")}
             </button>
           </div>
         )}
@@ -2802,15 +2839,25 @@ function CheckoutDialog({
   );
 }
 
-function NoAccess({
-  message = "Este perfil no tiene acceso a esta sección.",
-}: {
-  message?: string;
-}) {
+function NoAccess({ message }: { message?: string }) {
+  const { t } = useI18n();
   return (
     <div className="bf-empty bf-empty-large">
-      <strong>Sección no disponible</strong>
-      <span>{message}</span>
+      <strong>{t("Sección no disponible")}</strong>
+      <span>{message ?? t("Este perfil no tiene acceso a esta sección.")}</span>
     </div>
   );
+}
+
+function checkoutLineLabel(
+  kind: Checkout["lines"][number]["kind"],
+  t: (key: import("./i18n/messages.ts").MessageKey) => string,
+): string {
+  const labels: Record<typeof kind, string> = {
+    service: `X · ${t("Servicio profesional")}`,
+    service_commission: `Z · ${t("Comisión de la plataforma por el servicio")}`,
+    space: `Y · ${t("Alquiler del espacio")}`,
+    space_commission: `W · ${t("Comisión de la plataforma por el espacio")}`,
+  };
+  return labels[kind];
 }

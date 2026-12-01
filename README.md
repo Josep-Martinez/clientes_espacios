@@ -4,6 +4,8 @@ BuqFit conecta a clientes, profesionales de bienestar y gestores de espacios. Es
 
 La API es la autoridad para la sesión de demo, permisos, disponibilidad, precio, retenciones, reservas y pagos. La interfaz llama a `/api` mediante el proxy local de Vite. El selector de perfiles semilla sigue siendo el acceso de la aplicación; Supabase Auth local está habilitado para probar el ciclo real de registro, inicio y cierre de sesión sin conectarse a la aplicación ni a una instancia hospedada. No hay ningún cliente `@supabase/supabase-js`: el navegador no consulta directamente las tablas de BuqFit.
 
+La interfaz está disponible en español e inglés. El selector global permite elegir un idioma o usar la detección automática del navegador, con inglés como idioma de reserva. Consulta la [arquitectura i18n](docs/i18n.md) para añadir idiomas y mantener las traducciones alineadas.
+
 Consulta el [plan funcional y técnico de BuqFit](docs/implementacion/PLAN_BUQFIT_V1.md) y la [documentación del producto](docs/DOCUMENTACION_COMPLETA_BUQFIT.md).
 
 ## Requisitos
