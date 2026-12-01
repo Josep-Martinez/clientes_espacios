@@ -31,7 +31,7 @@ const secretLintTargets = trackedFiles.stdout
   .filter((path) => path.length > 0);
 const secretScan = spawnSync(
   pnpm,
-  ["exec", "secretlint", ...secretLintTargets],
+  ["exec", "secretlint", "--format", "json", ...secretLintTargets],
   {
   cwd: process.cwd(),
   encoding: "utf8",
@@ -40,6 +40,18 @@ const secretScan = spawnSync(
   },
 );
 if (secretScan.error || secretScan.status !== 0) {
+  try {
+    const reports = JSON.parse(secretScan.stdout);
+    for (const report of Array.isArray(reports) ? reports : []) {
+      for (const finding of report.messages ?? []) {
+        process.stderr.write(
+          `${report.filePath}:${finding.line ?? 0}:${finding.column ?? 0} (${finding.ruleId ?? "secretlint"})\n`,
+        );
+      }
+    }
+  } catch {
+    // Keep diagnostics redacted if the selected formatter returns unexpected output.
+  }
   process.stderr.write(
     "El análisis de secretos detectó una posible credencial en archivos versionados o no pudo completarse. Este job oculta el contenido coincidente.\n",
   );

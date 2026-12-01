@@ -434,7 +434,7 @@ test(
         const declaredPublicCredentials = catalogWithDeclaredCredential
           .json()
           .data.professionals.find(
-            (item) => item.id === ids.professional,
+            (item) => item.id === ids.professionalCatalogId,
           ).credentials;
         assert.ok(
           declaredPublicCredentials.some(
@@ -507,7 +507,7 @@ test(
         const publicCredentials = catalogWithComplementary
           .json()
           .data.professionals.find(
-            (item) => item.id === ids.professional,
+            (item) => item.id === ids.professionalCatalogId,
           ).credentials;
         assert.ok(
           publicCredentials.some(
