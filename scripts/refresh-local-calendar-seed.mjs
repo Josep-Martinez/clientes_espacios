@@ -11,12 +11,12 @@ const CLASS_SESSION_IDS = Array.from(
     `60000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
 );
 const OCCURRENCE_IDS = Array.from(
-  { length: 8 },
+  { length: 32 },
   (_, index) =>
     `71000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
 );
 const ORDER_IDS = Array.from(
-  { length: 8 },
+  { length: 32 },
   (_, index) =>
     `70000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
 );

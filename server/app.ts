@@ -63,6 +63,10 @@ import {
   updateProfessionalService,
   uploadProfessionalImage,
 } from "./professional-profile-service.ts";
+import {
+  getClientProfile,
+  updateClientProfile,
+} from "./client-profile-service.ts";
 
 const uuidSchema = {
   type: "string",
@@ -119,6 +123,31 @@ const serviceInputSchema = {
     preparationNotes: { type: "string", maxLength: 500 },
     cancellationNoticeHours: { type: "integer", minimum: 0, maximum: 720 },
     rescheduleNoticeHours: { type: "integer", minimum: 0, maximum: 720 },
+  },
+  additionalProperties: false,
+};
+
+const clientProfileInputSchema = {
+  type: "object",
+  required: [
+    "name",
+    "contactMethod",
+    "contactValue",
+    "preferredLocationId",
+    "serviceInterests",
+  ],
+  properties: {
+    name: { type: "string", minLength: 2, maxLength: 120 },
+    contactMethod: { enum: ["email", "phone"] },
+    contactValue: { type: "string", minLength: 6, maxLength: 254 },
+    preferredLocationId: uuidSchema,
+    serviceInterests: {
+      type: "array",
+      minItems: 1,
+      maxItems: 12,
+      uniqueItems: true,
+      items: { type: "string", minLength: 2, maxLength: 80 },
+    },
   },
   additionalProperties: false,
 };
@@ -327,6 +356,29 @@ export function createApp(pool: Pool, config: ServerConfig): FastifyInstance {
   });
 
   app.get("/api/me", async (request) => success(contexts.get(request) ?? null));
+
+  app.get("/api/client/profile", async (request) =>
+    success(await getClientProfile(pool, requireRole(request, "client"))),
+  );
+
+  app.patch(
+    "/api/client/profile",
+    { schema: { body: clientProfileInputSchema } },
+    async (request) =>
+      success(
+        await updateClientProfile(
+          pool,
+          requireRole(request, "client"),
+          request.body as {
+            name: string;
+            contactMethod: "email" | "phone";
+            contactValue: string;
+            preferredLocationId: string;
+            serviceInterests: string[];
+          },
+        ),
+      ),
+  );
 
   app.get(
     "/api/dev/profiles",

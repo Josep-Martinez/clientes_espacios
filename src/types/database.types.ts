@@ -287,6 +287,52 @@ export type Database = {
           },
         ];
       };
+      client_profiles: {
+        Row: {
+          actor_id: string;
+          contact_method: string;
+          contact_value: string;
+          created_at: string;
+          preferred_location_id: string;
+          service_interests: string[];
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id: string;
+          contact_method: string;
+          contact_value: string;
+          created_at?: string;
+          preferred_location_id: string;
+          service_interests: string[];
+          updated_at?: string;
+        };
+        Update: {
+          actor_id?: string;
+          contact_method?: string;
+          contact_value?: string;
+          created_at?: string;
+          preferred_location_id?: string;
+          service_interests?: string[];
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "client_profiles_actor_id_fkey";
+            columns: ["actor_id"];
+            isOneToOne: true;
+            referencedRelation: "actors";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "client_profiles_preferred_location_id_fkey";
+            columns: ["preferred_location_id"];
+            isOneToOne: false;
+            referencedRelation: "locations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       dev_sessions: {
         Row: {
           actor_id: string;

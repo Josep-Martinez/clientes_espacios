@@ -81,7 +81,11 @@ export function AgendaView({
   const [rangeLoading, setRangeLoading] = useState(false);
 
   const calendarRange = useMemo(
-    () => getCalendarPeriodRange(viewMode, selectedDate),
+    () =>
+      getCalendarPeriodRange(
+        viewMode === "day" ? "week" : viewMode,
+        selectedDate,
+      ),
     [selectedDate, viewMode],
   );
   const sortedEvents = useMemo(
@@ -305,6 +309,75 @@ export function AgendaView({
     );
   }
 
+  function selectWeekDate(date: string): void {
+    setSelectedDate(date);
+    setSelectedEventKey(null);
+    setSendingFor(null);
+  }
+
+  function renderMobileWeekStrip() {
+    const locale = english ? "en-GB" : "es-ES";
+
+    return (
+      <nav
+        aria-label={english ? "Days of the week" : "Días de la semana"}
+        className="agenda-mobile-week-strip"
+      >
+        {weekDays.map((day) => {
+          const eventCount = eventsByDate.get(day.date)?.length ?? 0;
+          const selected = day.date === selectedDate;
+          const date = localDate(day.date);
+          const weekdayLabel = new Intl.DateTimeFormat(locale, {
+            weekday: "short",
+          }).format(date);
+          const dateLabel = new Intl.DateTimeFormat(locale, {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+          }).format(date);
+          const reservationLabel =
+            eventCount === 0
+              ? english
+                ? ", no bookings"
+                : ", sin reservas"
+              : eventCount === 1
+                ? english
+                  ? ", 1 booking"
+                  : ", 1 reserva"
+                : english
+                  ? `, ${eventCount} bookings`
+                  : `, ${eventCount} reservas`;
+          const classes = [
+            "agenda-mobile-week-day",
+            day.isToday ? "is-today" : "",
+            selected ? "is-selected" : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+
+          return (
+            <button
+              aria-label={`${dateLabel}${reservationLabel}`}
+              aria-pressed={selected}
+              className={classes}
+              key={day.date}
+              onClick={() => selectWeekDate(day.date)}
+              type="button"
+            >
+              <span>{weekdayLabel}</span>
+              <strong>{day.day}</strong>
+              {eventCount > 0 && (
+                <small aria-hidden="true">
+                  {eventCount > 9 ? "9+" : eventCount}
+                </small>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+    );
+  }
+
   const isClientOwner =
     selectedEvent?.clientActorId === actor.actorId &&
     actor.roles.includes("client");
@@ -445,17 +518,35 @@ export function AgendaView({
             </>
           )}
 
+          {viewMode !== "month" && renderMobileWeekStrip()}
+
           {viewMode === "week" && (
-            <AgendaTimeGrid
-              actorId={actor.actorId}
-              days={weekDays}
-              events={sortedEvents}
-              mode="week"
-              onSelectDate={selectDate}
-              onSelectEvent={selectEvent}
-              selectedDate={selectedDate}
-              selectedEventId={selectedEventKey}
-            />
+            <>
+              <div className="agenda-week-desktop">
+                <AgendaTimeGrid
+                  actorId={actor.actorId}
+                  days={weekDays}
+                  events={sortedEvents}
+                  mode="week"
+                  onSelectDate={selectDate}
+                  onSelectEvent={selectEvent}
+                  selectedDate={selectedDate}
+                  selectedEventId={selectedEventKey}
+                />
+              </div>
+              <div className="agenda-week-mobile">
+                <AgendaTimeGrid
+                  actorId={actor.actorId}
+                  days={weekDays}
+                  events={sortedEvents}
+                  mode="day"
+                  onSelectDate={selectWeekDate}
+                  onSelectEvent={selectEvent}
+                  selectedDate={selectedDate}
+                  selectedEventId={selectedEventKey}
+                />
+              </div>
+            </>
           )}
 
           {viewMode === "day" && (

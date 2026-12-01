@@ -28,6 +28,30 @@ import {
   type FakePaymentOutcome,
 } from "./payment-provider.ts";
 
+async function assertClientProfileReady(
+  client: PoolClient,
+  actorId: string,
+): Promise<void> {
+  const result = await client.query<{ is_complete: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1
+         FROM buqfit.actors a
+         JOIN buqfit.client_profiles cp ON cp.actor_id=a.id
+        WHERE a.id=$1 AND length(btrim(a.display_name))>=2
+          AND length(btrim(cp.contact_value))>=6
+          AND cp.preferred_location_id IS NOT NULL
+          AND cardinality(cp.service_interests)>0
+     ) AS is_complete`,
+    [actorId],
+  );
+  if (!result.rows[0]?.is_complete)
+    throw new ApiError(
+      409,
+      "Completa tu perfil antes de reservar: nombre, contacto, zona y al menos un servicio de interés.",
+      "client_profile_incomplete",
+    );
+}
+
 export interface CheckoutSlotInput {
   date: string;
   startMinute?: number;
@@ -454,6 +478,12 @@ export async function createCheckout(input: {
   body: CheckoutInput;
   idempotencyKey: string;
 }): Promise<CheckoutResult> {
+  if (!input.actor.roles.includes("client"))
+    throw new ApiError(
+      403,
+      "Solo un perfil cliente puede reservar.",
+      "client_role_required",
+    );
   assertCheckoutInput(input.body);
   if (!/^[\w.-]{8,160}$/.test(input.idempotencyKey))
     throw new ApiError(
@@ -464,6 +494,7 @@ export async function createCheckout(input: {
   const payloadHash = requestHash(input.body);
 
   return inTransaction(input.pool, async (client) => {
+    await assertClientProfileReady(client, input.actor.actorId);
     await lockBookingState(client);
     const existing = await previousResponse<CheckoutResult>(
       client,
@@ -504,12 +535,6 @@ export async function createCheckout(input: {
         422,
         "Esa modalidad no está publicada para el servicio.",
         "mode_not_allowed",
-      );
-    if (!input.actor.roles.includes("client"))
-      throw new ApiError(
-        403,
-        "Solo un perfil cliente puede reservar.",
-        "client_role_required",
       );
     if (service.service_format === "individual" && input.body.seats !== 1)
       throw new ApiError(
@@ -1386,9 +1411,16 @@ export async function joinWaitlist(input: {
   classSessionId: string;
   seats: number;
 }): Promise<{ entryId: string; status: "waiting" }> {
+  if (!input.actor.roles.includes("client"))
+    throw new ApiError(
+      403,
+      "Solo un perfil cliente puede apuntarse a una lista de espera.",
+      "client_role_required",
+    );
   if (!Number.isInteger(input.seats) || input.seats < 1 || input.seats > 12)
     throw new ApiError(422, "Número de plazas no válido.", "invalid_seats");
   return inTransaction(input.pool, async (client) => {
+    await assertClientProfileReady(client, input.actor.actorId);
     await lockBookingState(client);
     await expireStaleHolds(client);
     const session = await client.query<{ id: string; capacity: number }>(

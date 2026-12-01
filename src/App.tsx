@@ -11,6 +11,7 @@ import {
   type AgendaEvent,
   type AvailabilitySlot,
   type BuqFitActor,
+  type ClientProfileData,
   type Catalog,
   type Checkout,
   type CheckoutPaymentResult,
@@ -29,10 +30,12 @@ import { ProfessionalCredentialsPanel } from "./views/ProfessionalCredentialsPan
 import { ProfessionalProfileEditor } from "./views/ProfessionalProfileEditor.tsx";
 import { ProfessionalServicesPanel } from "./views/ProfessionalServicesPanel.tsx";
 import { CredentialReviewView } from "./views/CredentialReviewView.tsx";
+import { ClientProfileEditor } from "./views/ClientProfileEditor.tsx";
 
 type Page =
   | "explore"
   | "agenda"
+  | "client-profile"
   | "professional"
   | "spaces"
   | "requests"
@@ -263,6 +266,10 @@ function actorFromPayload(payload: unknown): BuqFitActor | null {
 
 export default function App() {
   const [actor, setActor] = useState<BuqFitActor | null>(null);
+  const [clientProfile, setClientProfile] = useState<ClientProfileData | null>(
+    null,
+  );
+  const [clientProfileLoading, setClientProfileLoading] = useState(false);
   const [profiles, setProfiles] = useState<DemoProfile[]>([]);
   const [catalog, setCatalog] = useState<Catalog>({
     locations: [],
@@ -325,6 +332,26 @@ export default function App() {
     });
   }, []);
 
+  const refreshClientProfile = useCallback(
+    async (currentActor: BuqFitActor | null) => {
+      if (!currentActor?.roles.includes("client")) {
+        setClientProfile(null);
+        return null;
+      }
+      setClientProfile(null);
+      setClientProfileLoading(true);
+      try {
+        const profile =
+          await buqfitApi.get<ClientProfileData>("/client/profile");
+        setClientProfile(profile);
+        return profile;
+      } finally {
+        setClientProfileLoading(false);
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     let mounted = true;
     async function initialize(): Promise<void> {
@@ -362,7 +389,10 @@ export default function App() {
         }
         if (profilesResult.status === "fulfilled")
           setProfiles(selectedData(profilesResult.value));
-        await refreshAccount(currentActor);
+        await Promise.allSettled([
+          refreshAccount(currentActor),
+          refreshClientProfile(currentActor),
+        ]);
       } catch (error) {
         if (mounted)
           setFeedback({
@@ -380,7 +410,7 @@ export default function App() {
     return () => {
       mounted = false;
     };
-  }, [refreshAccount]);
+  }, [refreshAccount, refreshClientProfile]);
 
   async function signIn(profileId: string): Promise<void> {
     setBusy(true);
@@ -395,7 +425,10 @@ export default function App() {
       setActor(nextActor);
       setSessionOpen(false);
       setPage("explore");
-      await refreshAccount(nextActor);
+      await Promise.allSettled([
+        refreshAccount(nextActor),
+        refreshClientProfile(nextActor),
+      ]);
       setFeedback({
         kind: "success",
         message: `Sesión iniciada como ${nextActor.name}.`,
@@ -417,6 +450,7 @@ export default function App() {
       await buqfitApi.delete("/dev/session");
       agendaRangeRequest.current += 1;
       setActor(null);
+      setClientProfile(null);
       setAgenda([]);
       setRequests([]);
       setPage("explore");
@@ -443,6 +477,12 @@ export default function App() {
   const unreadCount = requests.filter(
     (request) => request.recipientActorId === actor?.actorId && !request.readAt,
   ).length;
+  const clientLocations = catalog.locations.filter(
+    (location) => !location.isOnline,
+  );
+  const clientInterestOptions = Array.from(
+    new Set(catalog.services.map((service) => service.category)),
+  ).sort((left, right) => left.localeCompare(right));
 
   return (
     <div className="bf-app">
@@ -481,13 +521,24 @@ export default function App() {
               Agenda
             </button>
           )}
+          {hasRole(actor, "client") && (
+            <button
+              aria-current={page === "client-profile" ? "page" : undefined}
+              onClick={() => setPage("client-profile")}
+              type="button"
+            >
+              {hasRole(actor, "professional")
+                ? "Perfil de cliente"
+                : "Mi perfil"}
+            </button>
+          )}
           {hasRole(actor, "professional") && (
             <button
               aria-current={page === "professional" ? "page" : undefined}
               onClick={() => setPage("professional")}
               type="button"
             >
-              Mi perfil
+              {hasRole(actor, "client") ? "Perfil profesional" : "Mi perfil"}
             </button>
           )}
           {hasRole(actor, "space_manager") && (
@@ -580,8 +631,10 @@ export default function App() {
             {page === "explore" && (
               <ExplorePage
                 actor={actor}
+                clientProfile={clientProfile}
                 catalog={catalog}
                 onLogin={() => setSessionOpen(true)}
+                onClientProfile={() => setPage("client-profile")}
                 onRefresh={refreshCatalog}
                 onCheckout={(value) => setCheckout(value)}
                 onError={(message) => setFeedback({ kind: "error", message })}
@@ -590,6 +643,57 @@ export default function App() {
                 }
               />
             )}
+            {page === "client-profile" &&
+              actor &&
+              hasRole(actor, "client") &&
+              (clientProfileLoading ? (
+                <section className="bf-loading" aria-live="polite">
+                  Cargando tu perfil…
+                </section>
+              ) : clientProfile ? (
+                <ClientProfileEditor
+                  key={actor.actorId}
+                  profile={clientProfile}
+                  locations={clientLocations}
+                  interestOptions={clientInterestOptions}
+                  onSaved={(saved) => {
+                    setClientProfile(saved);
+                    setActor((current) =>
+                      current ? { ...current, name: saved.name } : current,
+                    );
+                    setProfiles((current) =>
+                      current.map((item) =>
+                        item.id === actor.actorId
+                          ? { ...item, name: saved.name }
+                          : item,
+                      ),
+                    );
+                  }}
+                  onFeedback={setFeedback}
+                />
+              ) : (
+                <section className="bf-panel bf-client-profile-error">
+                  <h2>No se pudo cargar tu perfil</h2>
+                  <p>Vuelve a intentarlo para poder completar los datos.</p>
+                  <button
+                    className="bf-button bf-button-outline"
+                    onClick={() =>
+                      void refreshClientProfile(actor).catch((error) =>
+                        setFeedback({
+                          kind: "error",
+                          message:
+                            error instanceof Error
+                              ? error.message
+                              : "No se pudo cargar el perfil.",
+                        }),
+                      )
+                    }
+                    type="button"
+                  >
+                    Reintentar
+                  </button>
+                </section>
+              ))}
             {page === "agenda" && actor && (
               <AgendaView
                 actor={actor}
@@ -751,8 +855,8 @@ function ProfileDialog({
           </button>
         </div>
         <p>
-          La sesión se guarda en el servidor mediante una cookie segura. No
-          necesitas crear una cuenta.
+          Elige un perfil local para probar BuqFit. Las reservas y los datos del
+          perfil cliente se guardan en la base de datos local.
         </p>
         <div className="bf-profile-list">
           {profiles.map((profile) => (
@@ -795,16 +899,20 @@ function ProfileDialog({
 
 function ExplorePage({
   actor,
+  clientProfile,
   catalog,
   onLogin,
+  onClientProfile,
   onRefresh,
   onCheckout,
   onError,
   onSuccess,
 }: {
   actor: BuqFitActor | null;
+  clientProfile: ClientProfileData | null;
   catalog: Catalog;
   onLogin: () => void;
+  onClientProfile: () => void;
   onRefresh: (query?: string) => Promise<void>;
   onCheckout: (checkout: Checkout) => void;
   onError: (message: string) => void;
@@ -815,7 +923,12 @@ function ExplorePage({
   const [mode, setMode] = useState<Service["modalities"][number]>("room");
   const [date, setDate] = useState(dateAfter(1));
   const [areaLocationId, setAreaLocationId] = useState(
-    catalog.locations.find((location) => location.slug === "ruzafa")?.id ?? "",
+    clientProfile?.preferredLocationId ??
+      catalog.locations.find(
+        (location) => !location.isOnline && location.slug === "ruzafa",
+      )?.id ??
+      catalog.locations.find((location) => !location.isOnline)?.id ??
+      "",
   );
   const [seats, setSeats] = useState(1);
   const [repeatCount, setRepeatCount] = useState(1);
@@ -855,9 +968,31 @@ function ExplorePage({
   }, [serviceId, service, mode]);
 
   useEffect(() => {
-    if (catalog.locations.length && !areaLocationId)
-      setAreaLocationId(catalog.locations[0].id);
-  }, [catalog.locations, areaLocationId]);
+    if (clientProfile?.preferredLocationId)
+      setAreaLocationId(clientProfile.preferredLocationId);
+    else if (catalog.locations.length && !areaLocationId)
+      setAreaLocationId(
+        catalog.locations.find((location) => !location.isOnline)?.id ?? "",
+      );
+  }, [catalog.locations, areaLocationId, clientProfile?.preferredLocationId]);
+
+  function ensureClientProfile(): boolean {
+    if (!actor) {
+      onLogin();
+      return false;
+    }
+    if (!actor.roles.includes("client")) {
+      onError("Inicia sesión con un perfil cliente para reservar.");
+      onLogin();
+      return false;
+    }
+    if (!clientProfile?.isComplete) {
+      onClientProfile();
+      onError("Completa tu perfil antes de reservar.");
+      return false;
+    }
+    return true;
+  }
 
   async function searchCatalog(event?: FormEvent): Promise<void> {
     event?.preventDefault();
@@ -945,10 +1080,7 @@ function ExplorePage({
   async function createIndividualCheckout(
     slot: AvailabilitySlot,
   ): Promise<void> {
-    if (!actor) {
-      onLogin();
-      return;
-    }
+    if (!ensureClientProfile()) return;
     if (!service) return;
     setLocalBusy(true);
     try {
@@ -1027,10 +1159,7 @@ function ExplorePage({
   }
 
   async function bookClasses(): Promise<void> {
-    if (!actor) {
-      onLogin();
-      return;
-    }
+    if (!ensureClientProfile()) return;
     if (!service || !pickedClassIds.length) return;
     const selectedClasses = classes.filter((session) =>
       pickedClassIds.includes(session.id),
@@ -1066,10 +1195,7 @@ function ExplorePage({
   }
 
   async function joinWaitlist(session: ClassSession): Promise<void> {
-    if (!actor) {
-      onLogin();
-      return;
-    }
+    if (!ensureClientProfile()) return;
     try {
       await buqfitApi.post(`/classes/${session.id}/waitlist`, { seats });
       onSuccess(
@@ -1174,6 +1300,24 @@ function ExplorePage({
             01 / 03 · Elige servicio y horario
           </span>
         </div>
+        {actor?.roles.includes("client") && !clientProfile?.isComplete && (
+          <div className="bf-client-profile-required" role="status">
+            <div>
+              <strong>Completa tu perfil para reservar</strong>
+              <span>
+                Necesitamos tu nombre, un medio de contacto, tu zona y los
+                servicios que te interesan.
+              </span>
+            </div>
+            <button
+              className="bf-button bf-button-outline"
+              onClick={onClientProfile}
+              type="button"
+            >
+              Completar perfil
+            </button>
+          </div>
+        )}
         <div className="bf-booking-grid">
           <div className="bf-booking-form">
             <div className="bf-field">

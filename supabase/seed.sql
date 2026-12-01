@@ -493,3 +493,185 @@ VALUES
 INSERT INTO buqfit.payment_events (provider,provider_event_id,payment_attempt_id,event_type)
 SELECT provider,provider_reference,id,'seed.succeeded' FROM buqfit.payment_attempts
 WHERE order_id IN ('70000000-0000-4000-8000-000000000007','70000000-0000-4000-8000-000000000008');
+
+-- Fill Alba's calendar with two individual sessions per open day for two weeks.
+-- The start date is calculated in Madrid time each time the seed is applied.
+WITH local_date AS (
+  SELECT (now() AT TIME ZONE 'Europe/Madrid')::date AS today
+), slots AS (
+  SELECT (local_date.today + day_offset)::date AS service_date,
+         times.start_time,
+         row_number() OVER (ORDER BY local_date.today + day_offset, times.start_time)::integer AS slot_number,
+         CASE WHEN row_number() OVER (ORDER BY local_date.today + day_offset, times.start_time)::integer % 4 = 0
+              THEN 'online' ELSE 'room' END AS mode
+  FROM local_date
+  CROSS JOIN generate_series(1,14) AS days(day_offset)
+  CROSS JOIN LATERAL (VALUES
+    (CASE WHEN EXTRACT(DOW FROM local_date.today + day_offset)::integer = 6
+          THEN time '12:00' ELSE time '09:00' END),
+    (CASE WHEN EXTRACT(DOW FROM local_date.today + day_offset)::integer = 6
+          THEN time '15:00' ELSE time '16:00' END)
+  ) AS times(start_time)
+  WHERE EXTRACT(DOW FROM local_date.today + day_offset)::integer BETWEEN 1 AND 6
+)
+INSERT INTO buqfit.orders
+(id,client_actor_id,professional_id,service_id,space_id,mode,seats,status,subtotal_service_cents,
+ service_commission_cents,subtotal_space_cents,space_commission_cents,total_cents)
+SELECT ('70000000-0000-4000-8000-' || lpad((slot_number + 8)::text,12,'0'))::uuid,
+       CASE WHEN slot_number % 2 = 0
+            THEN '10000000-0000-4000-8000-000000000001'::uuid
+            ELSE '10000000-0000-4000-8000-000000000002'::uuid END,
+       '30000000-0000-4000-8000-000000000004'::uuid,
+       '40000000-0000-4000-8000-000000000010'::uuid,
+       CASE WHEN mode='room' THEN '50000000-0000-4000-8000-000000000004'::uuid ELSE NULL END,
+       mode,1,'paid',3800,380,
+       CASE WHEN mode='room' THEN 2000 ELSE 0 END,
+       CASE WHEN mode='room' THEN 240 ELSE 0 END,
+       CASE WHEN mode='room' THEN 6420 ELSE 4180 END
+FROM slots;
+
+WITH local_date AS (
+  SELECT (now() AT TIME ZONE 'Europe/Madrid')::date AS today
+), slots AS (
+  SELECT (local_date.today + day_offset)::date AS service_date,
+         times.start_time,
+         row_number() OVER (ORDER BY local_date.today + day_offset, times.start_time)::integer AS slot_number,
+         CASE WHEN row_number() OVER (ORDER BY local_date.today + day_offset, times.start_time)::integer % 4 = 0
+              THEN 'online' ELSE 'room' END AS mode
+  FROM local_date
+  CROSS JOIN generate_series(1,14) AS days(day_offset)
+  CROSS JOIN LATERAL (VALUES
+    (CASE WHEN EXTRACT(DOW FROM local_date.today + day_offset)::integer = 6
+          THEN time '12:00' ELSE time '09:00' END),
+    (CASE WHEN EXTRACT(DOW FROM local_date.today + day_offset)::integer = 6
+          THEN time '15:00' ELSE time '16:00' END)
+  ) AS times(start_time)
+  WHERE EXTRACT(DOW FROM local_date.today + day_offset)::integer BETWEEN 1 AND 6
+)
+INSERT INTO buqfit.booking_occurrences
+(id,order_id,service_date,starts_at,ends_at,status,location_id,x_service_cents,z_service_commission_cents,y_space_cents,w_space_commission_cents)
+SELECT ('71000000-0000-4000-8000-' || lpad((slot_number + 8)::text,12,'0'))::uuid,
+       ('70000000-0000-4000-8000-' || lpad((slot_number + 8)::text,12,'0'))::uuid,
+       service_date,
+       (service_date + start_time) AT TIME ZONE 'Europe/Madrid',
+       (service_date + start_time + interval '60 minutes') AT TIME ZONE 'Europe/Madrid',
+       'confirmed',
+       CASE WHEN mode='room' THEN '20000000-0000-4000-8000-000000000004'::uuid
+            ELSE '20000000-0000-4000-8000-000000000008'::uuid END,
+       3800,380,
+       CASE WHEN mode='room' THEN 2000 ELSE 0 END,
+       CASE WHEN mode='room' THEN 240 ELSE 0 END
+FROM slots;
+
+WITH local_date AS (
+  SELECT (now() AT TIME ZONE 'Europe/Madrid')::date AS today
+), slots AS (
+  SELECT (local_date.today + day_offset)::date AS service_date,
+         times.start_time,
+         row_number() OVER (ORDER BY local_date.today + day_offset, times.start_time)::integer AS slot_number,
+         CASE WHEN row_number() OVER (ORDER BY local_date.today + day_offset, times.start_time)::integer % 4 = 0
+              THEN 'online' ELSE 'room' END AS mode
+  FROM local_date
+  CROSS JOIN generate_series(1,14) AS days(day_offset)
+  CROSS JOIN LATERAL (VALUES
+    (CASE WHEN EXTRACT(DOW FROM local_date.today + day_offset)::integer = 6
+          THEN time '12:00' ELSE time '09:00' END),
+    (CASE WHEN EXTRACT(DOW FROM local_date.today + day_offset)::integer = 6
+          THEN time '15:00' ELSE time '16:00' END)
+  ) AS times(start_time)
+  WHERE EXTRACT(DOW FROM local_date.today + day_offset)::integer BETWEEN 1 AND 6
+)
+INSERT INTO buqfit.resource_allocations
+(resource_kind,resource_id,location_id,service_date,starts_at,ends_at,order_id,status)
+SELECT 'professional','30000000-0000-4000-8000-000000000004'::uuid,
+       CASE WHEN mode='room' THEN '20000000-0000-4000-8000-000000000004'::uuid
+            ELSE '20000000-0000-4000-8000-000000000008'::uuid END,
+       service_date,
+       (service_date + start_time) AT TIME ZONE 'Europe/Madrid',
+       (service_date + start_time + interval '60 minutes') AT TIME ZONE 'Europe/Madrid',
+       ('70000000-0000-4000-8000-' || lpad((slot_number + 8)::text,12,'0'))::uuid,
+       'confirmed'
+FROM slots
+UNION ALL
+SELECT 'space','50000000-0000-4000-8000-000000000004'::uuid,
+       '20000000-0000-4000-8000-000000000004'::uuid,
+       service_date,
+       (service_date + start_time) AT TIME ZONE 'Europe/Madrid',
+       (service_date + start_time + interval '60 minutes') AT TIME ZONE 'Europe/Madrid',
+       ('70000000-0000-4000-8000-' || lpad((slot_number + 8)::text,12,'0'))::uuid,
+       'confirmed'
+FROM slots
+WHERE mode='room';
+
+WITH local_date AS (
+  SELECT (now() AT TIME ZONE 'Europe/Madrid')::date AS today
+), slots AS (
+  SELECT row_number() OVER (ORDER BY local_date.today + day_offset, times.start_time)::integer AS slot_number,
+         CASE WHEN row_number() OVER (ORDER BY local_date.today + day_offset, times.start_time)::integer % 4 = 0
+              THEN 'online' ELSE 'room' END AS mode
+  FROM local_date
+  CROSS JOIN generate_series(1,14) AS days(day_offset)
+  CROSS JOIN LATERAL (VALUES
+    (CASE WHEN EXTRACT(DOW FROM local_date.today + day_offset)::integer = 6
+          THEN time '12:00' ELSE time '09:00' END),
+    (CASE WHEN EXTRACT(DOW FROM local_date.today + day_offset)::integer = 6
+          THEN time '15:00' ELSE time '16:00' END)
+  ) AS times(start_time)
+  WHERE EXTRACT(DOW FROM local_date.today + day_offset)::integer BETWEEN 1 AND 6
+)
+INSERT INTO buqfit.order_lines (occurrence_id,line_type,description,amount_cents)
+SELECT ('71000000-0000-4000-8000-' || lpad((slot_number + 8)::text,12,'0'))::uuid,
+       lines.line_type,lines.description,lines.amount_cents
+FROM slots
+CROSS JOIN LATERAL (VALUES
+  ('service'::text,'Sesión individual de yoga'::text,3800),
+  ('service_commission'::text,'Comisión del servicio · ejemplo 10%'::text,380),
+  ('space'::text,CASE WHEN mode='room' THEN 'Uso de Patio Move' ELSE 'Uso del espacio' END,CASE WHEN mode='room' THEN 2000 ELSE 0 END),
+  ('space_commission'::text,'Comisión del espacio · ejemplo 12%'::text,CASE WHEN mode='room' THEN 240 ELSE 0 END)
+) AS lines(line_type,description,amount_cents);
+
+WITH local_date AS (
+  SELECT (now() AT TIME ZONE 'Europe/Madrid')::date AS today
+), slots AS (
+  SELECT row_number() OVER (ORDER BY local_date.today + day_offset, times.start_time)::integer AS slot_number,
+         CASE WHEN row_number() OVER (ORDER BY local_date.today + day_offset, times.start_time)::integer % 4 = 0
+              THEN 4180 ELSE 6420 END AS total_cents
+  FROM local_date
+  CROSS JOIN generate_series(1,14) AS days(day_offset)
+  CROSS JOIN LATERAL (VALUES
+    (CASE WHEN EXTRACT(DOW FROM local_date.today + day_offset)::integer = 6
+          THEN time '12:00' ELSE time '09:00' END),
+    (CASE WHEN EXTRACT(DOW FROM local_date.today + day_offset)::integer = 6
+          THEN time '15:00' ELSE time '16:00' END)
+  ) AS times(start_time)
+  WHERE EXTRACT(DOW FROM local_date.today + day_offset)::integer BETWEEN 1 AND 6
+)
+INSERT INTO buqfit.payment_attempts (order_id,provider,provider_reference,status,amount_cents)
+SELECT ('70000000-0000-4000-8000-' || lpad((slot_number + 8)::text,12,'0'))::uuid,
+       'fake',
+       'seed:70000000-0000-4000-8000-' || lpad((slot_number + 8)::text,12,'0'),
+       'succeeded',total_cents
+FROM slots;
+
+INSERT INTO buqfit.payment_events (provider,provider_event_id,payment_attempt_id,event_type)
+SELECT p.provider,p.provider_reference,p.id,'seed.succeeded'
+FROM buqfit.payment_attempts p
+JOIN buqfit.orders o ON o.id=p.order_id
+WHERE o.professional_id='30000000-0000-4000-8000-000000000004'
+  AND o.service_id='40000000-0000-4000-8000-000000000010'
+ON CONFLICT (provider,provider_event_id) DO NOTHING;
+
+-- Demo customers with complete profiles keep existing booking fixtures usable.
+-- A separate incomplete customer is available to exercise the profile gate.
+INSERT INTO buqfit.actors (id,display_name,is_demo)
+VALUES ('10000000-0000-4000-8000-000000000012','Cliente demo · completa perfil',true);
+INSERT INTO buqfit.actor_roles (actor_id,role)
+VALUES ('10000000-0000-4000-8000-000000000012','client');
+
+INSERT INTO buqfit.client_profiles
+(actor_id,contact_method,contact_value,preferred_location_id,service_interests)
+VALUES
+('10000000-0000-4000-8000-000000000001','email','nerea@buqfit.test',
+ '20000000-0000-4000-8000-000000000001',ARRAY['Entrenamiento personal','Pilates','Fisioterapia']),
+('10000000-0000-4000-8000-000000000002','email','alex@buqfit.test',
+ '20000000-0000-4000-8000-000000000003',ARRAY['Yoga','Dietética y nutrición']);

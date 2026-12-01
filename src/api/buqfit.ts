@@ -25,6 +25,15 @@ export interface Location {
   isOnline?: boolean;
 }
 
+export interface ClientProfileData {
+  name: string;
+  contactMethod: "email" | "phone" | null;
+  contactValue: string;
+  preferredLocationId: string | null;
+  serviceInterests: string[];
+  isComplete: boolean;
+}
+
 export interface Professional {
   id: string;
   slug: string;
