@@ -205,8 +205,8 @@ export async function getProfessionalCredentials(
       `SELECT DISTINCT r.territory_code,r.profession_code,r.profession_name,
               r.qualification_scope_code,r.qualification_code,r.qualification_name,
               r.legal_reference,r.legal_source_url,r.acceptance_deadline::text
-         FROM bookfit.services s
-         JOIN bookfit.professional_qualification_rules r
+         FROM buqfit.services s
+         JOIN buqfit.professional_qualification_rules r
            ON r.territory_code=s.territory_code
           AND r.qualification_scope_code=s.qualification_scope_code
           AND r.is_active
@@ -225,14 +225,14 @@ export async function getProfessionalCredentials(
               c.valid_until::text,c.status,c.is_public,
               c.review_note,c.reviewed_at,r.profession_code,r.profession_name,
               d.id AS document_id,d.original_filename
-         FROM bookfit.professional_credentials c
-         LEFT JOIN bookfit.professional_qualification_rules r
+         FROM buqfit.professional_credentials c
+         LEFT JOIN buqfit.professional_qualification_rules r
            ON r.territory_code=c.territory_code
           AND r.qualification_scope_code=c.qualification_scope_code
           AND r.qualification_code=c.qualification_code
          LEFT JOIN LATERAL (
            SELECT id,original_filename
-             FROM bookfit.professional_private_documents
+             FROM buqfit.professional_private_documents
             WHERE credential_id=c.id
             ORDER BY created_at DESC
             LIMIT 1
@@ -269,8 +269,8 @@ async function getProfessionalComplianceRows(
        SELECT DISTINCT r.territory_code,r.profession_code,r.profession_name,
               bool_or(r.requires_responsible_declaration) AS requires_responsible_declaration,
               bool_or(r.requires_professional_insurance) AS requires_professional_insurance
-         FROM bookfit.services s
-         JOIN bookfit.professional_qualification_rules r
+         FROM buqfit.services s
+         JOIN buqfit.professional_qualification_rules r
            ON r.territory_code=s.territory_code
           AND r.qualification_scope_code=s.qualification_scope_code
           AND r.is_active
@@ -288,18 +288,18 @@ async function getProfessionalComplianceRows(
                  THEN COALESCE(lc.minor_certificate_status,'pending')
                  ELSE 'not_applicable' END AS minor_certificate_status,
             lc.minor_certificate_checked_at::text,lc.minor_review_note,
-            EXISTS(SELECT 1 FROM bookfit.professional_private_documents d
+            EXISTS(SELECT 1 FROM buqfit.professional_private_documents d
                     WHERE d.compliance_id=lc.id AND d.document_kind='declaration') AS declaration_document_uploaded,
-            (SELECT d.id FROM bookfit.professional_private_documents d
+            (SELECT d.id FROM buqfit.professional_private_documents d
               WHERE d.compliance_id=lc.id AND d.document_kind='declaration'
               ORDER BY d.created_at DESC LIMIT 1) AS declaration_document_id,
-            EXISTS(SELECT 1 FROM bookfit.professional_private_documents d
+            EXISTS(SELECT 1 FROM buqfit.professional_private_documents d
                     WHERE d.compliance_id=lc.id AND d.document_kind='insurance') AS insurance_document_uploaded
-            ,(SELECT d.id FROM bookfit.professional_private_documents d
+            ,(SELECT d.id FROM buqfit.professional_private_documents d
               WHERE d.compliance_id=lc.id AND d.document_kind='insurance'
               ORDER BY d.created_at DESC LIMIT 1) AS insurance_document_id
        FROM required_professions r
-       LEFT JOIN bookfit.professional_legal_compliance lc
+       LEFT JOIN buqfit.professional_legal_compliance lc
          ON lc.professional_id=$1
         AND lc.territory_code=r.territory_code
         AND lc.profession_code=r.profession_code
@@ -407,8 +407,8 @@ export async function createProfessionalCredential(
       `SELECT DISTINCT r.territory_code,r.profession_code,r.profession_name,
               r.qualification_scope_code,r.qualification_code,r.qualification_name,
               r.legal_reference,r.legal_source_url,r.acceptance_deadline::text
-         FROM bookfit.services s
-         JOIN bookfit.professional_qualification_rules r
+         FROM buqfit.services s
+         JOIN buqfit.professional_qualification_rules r
            ON r.territory_code=s.territory_code
           AND r.qualification_scope_code=s.qualification_scope_code
           AND r.is_active
@@ -478,7 +478,7 @@ export async function createProfessionalCredential(
 
   const inserted = await inTransaction(pool, async (client) => {
     const professional = await client.query<{ id: string }>(
-      "SELECT id FROM bookfit.professionals WHERE id=$1 FOR UPDATE",
+      "SELECT id FROM buqfit.professionals WHERE id=$1 FOR UPDATE",
       [professionalId],
     );
     if (!professional.rowCount)
@@ -489,12 +489,12 @@ export async function createProfessionalCredential(
       );
     const count = await client.query<{ credential_count: string }>(
       `SELECT COUNT(*)::text AS credential_count
-         FROM bookfit.professional_credentials WHERE professional_id=$1`,
+         FROM buqfit.professional_credentials WHERE professional_id=$1`,
       [professionalId],
     );
     assertProfessionalCredentialLimit(Number(count.rows[0].credential_count));
     const result = await client.query<{ id: string }>(
-      `INSERT INTO bookfit.professional_credentials (
+      `INSERT INTO buqfit.professional_credentials (
          professional_id,credential_kind,territory_code,qualification_scope_code,
          qualification_code,title,issuer,issued_on,transition_activity_start_date,
          valid_until,status,is_public
@@ -518,7 +518,7 @@ export async function createProfessionalCredential(
       ],
     );
     await client.query(
-      `INSERT INTO bookfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
+      `INSERT INTO buqfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
        VALUES($1,'professional.credential_submitted','professional_credential',$2,$3::jsonb)`,
       [actor.actorId, result.rows[0].id, JSON.stringify({ kind: input.kind })],
     );
@@ -531,8 +531,8 @@ export async function createProfessionalCredential(
             c.valid_until::text,c.status,c.is_public,
             c.review_note,c.reviewed_at,r.profession_code,r.profession_name,
             NULL::uuid AS document_id,NULL::text AS original_filename
-       FROM bookfit.professional_credentials c
-       LEFT JOIN bookfit.professional_qualification_rules r
+       FROM buqfit.professional_credentials c
+       LEFT JOIN buqfit.professional_qualification_rules r
          ON r.territory_code=c.territory_code
         AND r.qualification_scope_code=c.qualification_scope_code
         AND r.qualification_code=c.qualification_code
@@ -609,21 +609,21 @@ async function enforceProfessionalDocumentQuota(
     | { complianceId: string; documentKind: "declaration" | "insurance" },
 ): Promise<void> {
   await client.query(
-    "SELECT id FROM bookfit.professionals WHERE id=$1 FOR UPDATE",
+    "SELECT id FROM buqfit.professionals WHERE id=$1 FOR UPDATE",
     [professionalId],
   );
   const usage =
     "credentialId" in replacement
       ? await client.query<{ bytes_used: string }>(
           `SELECT COALESCE(SUM(octet_length(content)),0)::text AS bytes_used
-             FROM bookfit.professional_private_documents
+             FROM buqfit.professional_private_documents
             WHERE professional_id=$1
               AND credential_id IS DISTINCT FROM $2::uuid`,
           [professionalId, replacement.credentialId],
         )
       : await client.query<{ bytes_used: string }>(
           `SELECT COALESCE(SUM(octet_length(content)),0)::text AS bytes_used
-             FROM bookfit.professional_private_documents
+             FROM buqfit.professional_private_documents
             WHERE professional_id=$1
               AND (compliance_id IS DISTINCT FROM $2::uuid OR document_kind <> $3)`,
           [professionalId, replacement.complianceId, replacement.documentKind],
@@ -648,7 +648,7 @@ export async function uploadCredentialDocument(
       id: string;
       credential_kind: string;
     }>(
-      `SELECT id,credential_kind FROM bookfit.professional_credentials
+      `SELECT id,credential_kind FROM buqfit.professional_credentials
         WHERE id=$1 AND professional_id=$2 FOR UPDATE`,
       [credentialId, professionalId],
     );
@@ -671,11 +671,11 @@ export async function uploadCredentialDocument(
         ? "qualification"
         : "supplementary";
     await client.query(
-      "DELETE FROM bookfit.professional_private_documents WHERE credential_id=$1",
+      "DELETE FROM buqfit.professional_private_documents WHERE credential_id=$1",
       [credentialId],
     );
     const stored = await client.query<{ id: string }>(
-      `INSERT INTO bookfit.professional_private_documents (
+      `INSERT INTO buqfit.professional_private_documents (
          professional_id,credential_id,document_kind,original_filename,content_type,content,sha256
        ) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
       [
@@ -689,13 +689,13 @@ export async function uploadCredentialDocument(
       ],
     );
     await client.query(
-      `UPDATE bookfit.professional_credentials
+      `UPDATE buqfit.professional_credentials
           SET status='pending',review_note=NULL,reviewed_at=NULL,reviewed_by=NULL,updated_at=now()
         WHERE id=$1`,
       [credentialId],
     );
     await client.query(
-      `INSERT INTO bookfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
+      `INSERT INTO buqfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
        VALUES($1,'professional.credential_document_uploaded','professional_credential',$2,$3::jsonb)`,
       [
         actor.actorId,
@@ -774,8 +774,8 @@ export async function updateProfessionalCompliance(
     requires_professional_insurance: boolean;
   }>(
     `SELECT r.requires_responsible_declaration,r.requires_professional_insurance
-       FROM bookfit.services s
-       JOIN bookfit.professional_qualification_rules r
+       FROM buqfit.services s
+       JOIN buqfit.professional_qualification_rules r
          ON r.territory_code=s.territory_code
         AND r.qualification_scope_code=s.qualification_scope_code
         AND r.profession_code=$3
@@ -839,7 +839,7 @@ export async function updateProfessionalCompliance(
     }>(
       `SELECT id,declaration_date::text,census_reference,insurance_coverage_kind,
               insurance_valid_until::text
-         FROM bookfit.professional_legal_compliance
+         FROM buqfit.professional_legal_compliance
         WHERE professional_id=$1 AND territory_code=$2 AND profession_code=$3
         FOR UPDATE`,
       [professionalId, input.territoryCode, input.professionCode],
@@ -854,19 +854,19 @@ export async function updateProfessionalCompliance(
         old.insurance_valid_until !== input.insuranceValidUntil;
       if (declarationChanged)
         await client.query(
-          `DELETE FROM bookfit.professional_private_documents
+          `DELETE FROM buqfit.professional_private_documents
             WHERE compliance_id=$1 AND document_kind='declaration'`,
           [old.id],
         );
       if (insuranceChanged)
         await client.query(
-          `DELETE FROM bookfit.professional_private_documents
+          `DELETE FROM buqfit.professional_private_documents
             WHERE compliance_id=$1 AND document_kind='insurance'`,
           [old.id],
         );
     }
     await client.query(
-      `INSERT INTO bookfit.professional_legal_compliance (
+      `INSERT INTO buqfit.professional_legal_compliance (
        professional_id,territory_code,profession_code,declaration_status,
        declaration_date,census_reference,insurance_status,insurance_coverage_kind,
        insurance_valid_until,works_with_minors,minor_certificate_status,
@@ -879,70 +879,70 @@ export async function updateProfessionalCompliance(
      )
      ON CONFLICT (professional_id,territory_code,profession_code) DO UPDATE SET
        declaration_status=CASE
-         WHEN bookfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
-           OR bookfit.professional_legal_compliance.census_reference IS DISTINCT FROM EXCLUDED.census_reference
+         WHEN buqfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
+           OR buqfit.professional_legal_compliance.census_reference IS DISTINCT FROM EXCLUDED.census_reference
          THEN CASE WHEN EXCLUDED.declaration_date IS NULL THEN 'missing' ELSE 'pending' END
-         ELSE bookfit.professional_legal_compliance.declaration_status END,
+         ELSE buqfit.professional_legal_compliance.declaration_status END,
        declaration_date=EXCLUDED.declaration_date,
        census_reference=EXCLUDED.census_reference,
        declaration_review_note=CASE
-         WHEN bookfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
-           OR bookfit.professional_legal_compliance.census_reference IS DISTINCT FROM EXCLUDED.census_reference
-         THEN NULL ELSE bookfit.professional_legal_compliance.declaration_review_note END,
+         WHEN buqfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
+           OR buqfit.professional_legal_compliance.census_reference IS DISTINCT FROM EXCLUDED.census_reference
+         THEN NULL ELSE buqfit.professional_legal_compliance.declaration_review_note END,
        declaration_reviewed_at=CASE
-         WHEN bookfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
-           OR bookfit.professional_legal_compliance.census_reference IS DISTINCT FROM EXCLUDED.census_reference
-         THEN NULL ELSE bookfit.professional_legal_compliance.declaration_reviewed_at END,
+         WHEN buqfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
+           OR buqfit.professional_legal_compliance.census_reference IS DISTINCT FROM EXCLUDED.census_reference
+         THEN NULL ELSE buqfit.professional_legal_compliance.declaration_reviewed_at END,
        declaration_reviewed_by=CASE
-         WHEN bookfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
-           OR bookfit.professional_legal_compliance.census_reference IS DISTINCT FROM EXCLUDED.census_reference
-         THEN NULL ELSE bookfit.professional_legal_compliance.declaration_reviewed_by END,
+         WHEN buqfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
+           OR buqfit.professional_legal_compliance.census_reference IS DISTINCT FROM EXCLUDED.census_reference
+         THEN NULL ELSE buqfit.professional_legal_compliance.declaration_reviewed_by END,
        insurance_status=CASE
-         WHEN bookfit.professional_legal_compliance.insurance_coverage_kind IS DISTINCT FROM EXCLUDED.insurance_coverage_kind
-           OR bookfit.professional_legal_compliance.insurance_valid_until IS DISTINCT FROM EXCLUDED.insurance_valid_until
+         WHEN buqfit.professional_legal_compliance.insurance_coverage_kind IS DISTINCT FROM EXCLUDED.insurance_coverage_kind
+           OR buqfit.professional_legal_compliance.insurance_valid_until IS DISTINCT FROM EXCLUDED.insurance_valid_until
          THEN CASE WHEN EXCLUDED.insurance_coverage_kind IS NULL THEN 'missing' ELSE 'pending' END
-         ELSE bookfit.professional_legal_compliance.insurance_status END,
+         ELSE buqfit.professional_legal_compliance.insurance_status END,
        insurance_coverage_kind=EXCLUDED.insurance_coverage_kind,
        insurance_valid_until=EXCLUDED.insurance_valid_until,
        insurance_review_note=CASE
-         WHEN bookfit.professional_legal_compliance.insurance_coverage_kind IS DISTINCT FROM EXCLUDED.insurance_coverage_kind
-           OR bookfit.professional_legal_compliance.insurance_valid_until IS DISTINCT FROM EXCLUDED.insurance_valid_until
-         THEN NULL ELSE bookfit.professional_legal_compliance.insurance_review_note END,
+         WHEN buqfit.professional_legal_compliance.insurance_coverage_kind IS DISTINCT FROM EXCLUDED.insurance_coverage_kind
+           OR buqfit.professional_legal_compliance.insurance_valid_until IS DISTINCT FROM EXCLUDED.insurance_valid_until
+         THEN NULL ELSE buqfit.professional_legal_compliance.insurance_review_note END,
        insurance_reviewed_at=CASE
-         WHEN bookfit.professional_legal_compliance.insurance_coverage_kind IS DISTINCT FROM EXCLUDED.insurance_coverage_kind
-           OR bookfit.professional_legal_compliance.insurance_valid_until IS DISTINCT FROM EXCLUDED.insurance_valid_until
-         THEN NULL ELSE bookfit.professional_legal_compliance.insurance_reviewed_at END,
+         WHEN buqfit.professional_legal_compliance.insurance_coverage_kind IS DISTINCT FROM EXCLUDED.insurance_coverage_kind
+           OR buqfit.professional_legal_compliance.insurance_valid_until IS DISTINCT FROM EXCLUDED.insurance_valid_until
+         THEN NULL ELSE buqfit.professional_legal_compliance.insurance_reviewed_at END,
        insurance_reviewed_by=CASE
-         WHEN bookfit.professional_legal_compliance.insurance_coverage_kind IS DISTINCT FROM EXCLUDED.insurance_coverage_kind
-           OR bookfit.professional_legal_compliance.insurance_valid_until IS DISTINCT FROM EXCLUDED.insurance_valid_until
-         THEN NULL ELSE bookfit.professional_legal_compliance.insurance_reviewed_by END,
+         WHEN buqfit.professional_legal_compliance.insurance_coverage_kind IS DISTINCT FROM EXCLUDED.insurance_coverage_kind
+           OR buqfit.professional_legal_compliance.insurance_valid_until IS DISTINCT FROM EXCLUDED.insurance_valid_until
+         THEN NULL ELSE buqfit.professional_legal_compliance.insurance_reviewed_by END,
        works_with_minors=EXCLUDED.works_with_minors,
        minor_certificate_status=CASE
          WHEN NOT EXCLUDED.works_with_minors THEN 'not_applicable'
-         WHEN bookfit.professional_legal_compliance.works_with_minors IS DISTINCT FROM EXCLUDED.works_with_minors
-           OR bookfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
-           OR bookfit.professional_legal_compliance.minor_certificate_checked_at IS DISTINCT FROM EXCLUDED.minor_certificate_checked_at
+         WHEN buqfit.professional_legal_compliance.works_with_minors IS DISTINCT FROM EXCLUDED.works_with_minors
+           OR buqfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
+           OR buqfit.professional_legal_compliance.minor_certificate_checked_at IS DISTINCT FROM EXCLUDED.minor_certificate_checked_at
          THEN 'pending'
-         ELSE bookfit.professional_legal_compliance.minor_certificate_status END,
+         ELSE buqfit.professional_legal_compliance.minor_certificate_status END,
        minor_certificate_checked_at=EXCLUDED.minor_certificate_checked_at,
        minor_review_note=CASE
          WHEN NOT EXCLUDED.works_with_minors
-           OR bookfit.professional_legal_compliance.works_with_minors IS DISTINCT FROM EXCLUDED.works_with_minors
-           OR bookfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
-           OR bookfit.professional_legal_compliance.minor_certificate_checked_at IS DISTINCT FROM EXCLUDED.minor_certificate_checked_at
-         THEN NULL ELSE bookfit.professional_legal_compliance.minor_review_note END,
+           OR buqfit.professional_legal_compliance.works_with_minors IS DISTINCT FROM EXCLUDED.works_with_minors
+           OR buqfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
+           OR buqfit.professional_legal_compliance.minor_certificate_checked_at IS DISTINCT FROM EXCLUDED.minor_certificate_checked_at
+         THEN NULL ELSE buqfit.professional_legal_compliance.minor_review_note END,
        minor_reviewed_at=CASE
          WHEN NOT EXCLUDED.works_with_minors
-           OR bookfit.professional_legal_compliance.works_with_minors IS DISTINCT FROM EXCLUDED.works_with_minors
-           OR bookfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
-           OR bookfit.professional_legal_compliance.minor_certificate_checked_at IS DISTINCT FROM EXCLUDED.minor_certificate_checked_at
-         THEN NULL ELSE bookfit.professional_legal_compliance.minor_reviewed_at END,
+           OR buqfit.professional_legal_compliance.works_with_minors IS DISTINCT FROM EXCLUDED.works_with_minors
+           OR buqfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
+           OR buqfit.professional_legal_compliance.minor_certificate_checked_at IS DISTINCT FROM EXCLUDED.minor_certificate_checked_at
+         THEN NULL ELSE buqfit.professional_legal_compliance.minor_reviewed_at END,
        minor_reviewed_by=CASE
          WHEN NOT EXCLUDED.works_with_minors
-           OR bookfit.professional_legal_compliance.works_with_minors IS DISTINCT FROM EXCLUDED.works_with_minors
-           OR bookfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
-           OR bookfit.professional_legal_compliance.minor_certificate_checked_at IS DISTINCT FROM EXCLUDED.minor_certificate_checked_at
-         THEN NULL ELSE bookfit.professional_legal_compliance.minor_reviewed_by END,
+           OR buqfit.professional_legal_compliance.works_with_minors IS DISTINCT FROM EXCLUDED.works_with_minors
+           OR buqfit.professional_legal_compliance.declaration_date IS DISTINCT FROM EXCLUDED.declaration_date
+           OR buqfit.professional_legal_compliance.minor_certificate_checked_at IS DISTINCT FROM EXCLUDED.minor_certificate_checked_at
+         THEN NULL ELSE buqfit.professional_legal_compliance.minor_reviewed_by END,
        updated_at=now()`,
       [
         professionalId,
@@ -957,7 +957,7 @@ export async function updateProfessionalCompliance(
       ],
     );
     await client.query(
-      `INSERT INTO bookfit.audit_events(actor_id,action,entity_kind,metadata)
+      `INSERT INTO buqfit.audit_events(actor_id,action,entity_kind,metadata)
      VALUES($1,'professional.compliance_updated','professional_compliance',$2::jsonb)`,
       [
         actor.actorId,
@@ -986,7 +986,7 @@ export async function uploadComplianceDocument(
   const file = validateDocument(bytes, fileName);
   return inTransaction(pool, async (client) => {
     const compliance = await client.query<{ id: string }>(
-      `SELECT id FROM bookfit.professional_legal_compliance
+      `SELECT id FROM buqfit.professional_legal_compliance
         WHERE id=$1 AND professional_id=$2 FOR UPDATE`,
       [complianceId, professionalId],
     );
@@ -1006,11 +1006,11 @@ export async function uploadComplianceDocument(
       },
     );
     await client.query(
-      "DELETE FROM bookfit.professional_private_documents WHERE compliance_id=$1 AND document_kind=$2",
+      "DELETE FROM buqfit.professional_private_documents WHERE compliance_id=$1 AND document_kind=$2",
       [complianceId, kind],
     );
     const stored = await client.query<{ id: string }>(
-      `INSERT INTO bookfit.professional_private_documents (
+      `INSERT INTO buqfit.professional_private_documents (
          professional_id,compliance_id,document_kind,original_filename,content_type,content,sha256
        ) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
       [
@@ -1025,7 +1025,7 @@ export async function uploadComplianceDocument(
     );
     if (kind === "declaration") {
       await client.query(
-        `UPDATE bookfit.professional_legal_compliance
+        `UPDATE buqfit.professional_legal_compliance
             SET declaration_status='pending',declaration_review_note=NULL,
                 declaration_reviewed_at=NULL,declaration_reviewed_by=NULL,updated_at=now()
           WHERE id=$1`,
@@ -1033,7 +1033,7 @@ export async function uploadComplianceDocument(
       );
     } else {
       await client.query(
-        `UPDATE bookfit.professional_legal_compliance
+        `UPDATE buqfit.professional_legal_compliance
             SET insurance_status='pending',insurance_review_note=NULL,
                 insurance_reviewed_at=NULL,insurance_reviewed_by=NULL,updated_at=now()
           WHERE id=$1`,
@@ -1041,7 +1041,7 @@ export async function uploadComplianceDocument(
       );
     }
     await client.query(
-      `INSERT INTO bookfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
+      `INSERT INTO buqfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
        VALUES($1,'professional.compliance_document_uploaded','professional_compliance',$2,$3::jsonb)`,
       [
         actor.actorId,
@@ -1070,15 +1070,15 @@ export async function getPendingReviews(
               c.valid_until::text,c.status,
               p.id AS professional_id,a.display_name AS professional_name,
               r.profession_name,d.id AS document_id,d.original_filename
-         FROM bookfit.professional_credentials c
-         JOIN bookfit.professionals p ON p.id=c.professional_id
-         JOIN bookfit.actors a ON a.id=p.actor_id
-         LEFT JOIN bookfit.professional_qualification_rules r
+         FROM buqfit.professional_credentials c
+         JOIN buqfit.professionals p ON p.id=c.professional_id
+         JOIN buqfit.actors a ON a.id=p.actor_id
+         LEFT JOIN buqfit.professional_qualification_rules r
            ON r.territory_code=c.territory_code
           AND r.qualification_scope_code=c.qualification_scope_code
           AND r.qualification_code=c.qualification_code
          LEFT JOIN LATERAL (
-           SELECT id,original_filename FROM bookfit.professional_private_documents
+           SELECT id,original_filename FROM buqfit.professional_private_documents
             WHERE credential_id=c.id ORDER BY created_at DESC LIMIT 1
          ) d ON true
         WHERE c.status='pending'
@@ -1090,21 +1090,21 @@ export async function getPendingReviews(
               lc.declaration_status,lc.declaration_date::text,lc.census_reference,
               lc.insurance_status,lc.insurance_coverage_kind,lc.insurance_valid_until::text,
               lc.works_with_minors,lc.minor_certificate_status,lc.minor_certificate_checked_at::text,
-              EXISTS(SELECT 1 FROM bookfit.professional_private_documents d
+              EXISTS(SELECT 1 FROM buqfit.professional_private_documents d
                       WHERE d.compliance_id=lc.id AND d.document_kind='declaration') AS declaration_document_uploaded,
-              (SELECT d.id FROM bookfit.professional_private_documents d
+              (SELECT d.id FROM buqfit.professional_private_documents d
                 WHERE d.compliance_id=lc.id AND d.document_kind='declaration'
                 ORDER BY d.created_at DESC LIMIT 1) AS declaration_document_id,
-              EXISTS(SELECT 1 FROM bookfit.professional_private_documents d
+              EXISTS(SELECT 1 FROM buqfit.professional_private_documents d
                       WHERE d.compliance_id=lc.id AND d.document_kind='insurance') AS insurance_document_uploaded,
-              (SELECT d.id FROM bookfit.professional_private_documents d
+              (SELECT d.id FROM buqfit.professional_private_documents d
                 WHERE d.compliance_id=lc.id AND d.document_kind='insurance'
                 ORDER BY d.created_at DESC LIMIT 1) AS insurance_document_id
-         FROM bookfit.professional_legal_compliance lc
-         JOIN bookfit.professionals p ON p.id=lc.professional_id
-         JOIN bookfit.actors a ON a.id=p.actor_id
+         FROM buqfit.professional_legal_compliance lc
+         JOIN buqfit.professionals p ON p.id=lc.professional_id
+         JOIN buqfit.actors a ON a.id=p.actor_id
          LEFT JOIN LATERAL (
-           SELECT profession_name FROM bookfit.professional_qualification_rules r
+           SELECT profession_name FROM buqfit.professional_qualification_rules r
             WHERE r.territory_code=lc.territory_code AND r.profession_code=lc.profession_code
             LIMIT 1
          ) r ON true
@@ -1153,13 +1153,13 @@ export async function getPrivateDocument(
     original_filename: string;
   }>(
     `SELECT content,content_type,original_filename
-       FROM bookfit.professional_private_documents WHERE id=$1`,
+       FROM buqfit.professional_private_documents WHERE id=$1`,
     [documentId],
   );
   if (!result.rowCount)
     throw new ApiError(404, "Documento no encontrado.", "document_not_found");
   await pool.query(
-    `INSERT INTO bookfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
+    `INSERT INTO buqfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
      VALUES($1,'professional.private_document_accessed','professional_private_document',$2,'{}'::jsonb)`,
     [actor.actorId, documentId],
   );
@@ -1200,7 +1200,7 @@ export async function reviewCredential(
     }>(
       `SELECT id,valid_until::text,professional_id,qualification_code,
               transition_activity_start_date::text
-         FROM bookfit.professional_credentials WHERE id=$1 FOR UPDATE`,
+         FROM buqfit.professional_credentials WHERE id=$1 FOR UPDATE`,
       [credentialId],
     );
     if (!credential.rowCount)
@@ -1231,7 +1231,7 @@ export async function reviewCredential(
           "credential_expired",
         );
       const docs = await client.query(
-        "SELECT 1 FROM bookfit.professional_private_documents WHERE credential_id=$1 LIMIT 1",
+        "SELECT 1 FROM buqfit.professional_private_documents WHERE credential_id=$1 LIMIT 1",
         [credentialId],
       );
       if (!docs.rowCount)
@@ -1242,13 +1242,13 @@ export async function reviewCredential(
         );
     }
     await client.query(
-      `UPDATE bookfit.professional_credentials
+      `UPDATE buqfit.professional_credentials
           SET status=$2,review_note=$3,reviewed_at=now(),reviewed_by=$4,updated_at=now()
         WHERE id=$1`,
       [credentialId, input.status, note, actor.actorId],
     );
     await client.query(
-      `INSERT INTO bookfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
+      `INSERT INTO buqfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
        VALUES($1,'professional.credential_reviewed','professional_credential',$2,$3::jsonb)`,
       [actor.actorId, credentialId, JSON.stringify({ status: input.status })],
     );
@@ -1296,7 +1296,7 @@ export async function reviewCompliance(
     }>(
       `SELECT id,declaration_date::text,census_reference,insurance_coverage_kind,
               insurance_valid_until::text,works_with_minors,minor_certificate_checked_at::text
-         FROM bookfit.professional_legal_compliance WHERE id=$1 FOR UPDATE`,
+         FROM buqfit.professional_legal_compliance WHERE id=$1 FOR UPDATE`,
       [complianceId],
     );
     if (!row.rowCount)
@@ -1321,7 +1321,7 @@ export async function reviewCompliance(
         );
       await requireComplianceDocument(client, complianceId, "declaration");
       await client.query(
-        `UPDATE bookfit.professional_legal_compliance
+        `UPDATE buqfit.professional_legal_compliance
             SET declaration_status='verified',declaration_review_note=$2,
                 declaration_reviewed_at=now(),declaration_reviewed_by=$3,updated_at=now()
           WHERE id=$1`,
@@ -1346,7 +1346,7 @@ export async function reviewCompliance(
       }
       await requireComplianceDocument(client, complianceId, "insurance");
       await client.query(
-        `UPDATE bookfit.professional_legal_compliance
+        `UPDATE buqfit.professional_legal_compliance
             SET insurance_status='verified',insurance_review_note=$2,
                 insurance_reviewed_at=now(),insurance_reviewed_by=$3,updated_at=now()
           WHERE id=$1`,
@@ -1379,7 +1379,7 @@ export async function reviewCompliance(
           "minor_check_not_current",
         );
       await client.query(
-        `UPDATE bookfit.professional_legal_compliance
+        `UPDATE buqfit.professional_legal_compliance
             SET minor_certificate_status='verified',minor_review_note=$2,
                 minor_reviewed_at=now(),minor_reviewed_by=$3,updated_at=now()
           WHERE id=$1`,
@@ -1387,7 +1387,7 @@ export async function reviewCompliance(
       );
     } else if (input.status === "rejected" && input.item === "declaration") {
       await client.query(
-        `UPDATE bookfit.professional_legal_compliance
+        `UPDATE buqfit.professional_legal_compliance
             SET declaration_status='rejected',declaration_review_note=$2,
                 declaration_reviewed_at=now(),declaration_reviewed_by=$3,updated_at=now()
           WHERE id=$1`,
@@ -1395,7 +1395,7 @@ export async function reviewCompliance(
       );
     } else if (input.status === "rejected" && input.item === "insurance") {
       await client.query(
-        `UPDATE bookfit.professional_legal_compliance
+        `UPDATE buqfit.professional_legal_compliance
             SET insurance_status='rejected',insurance_review_note=$2,
                 insurance_reviewed_at=now(),insurance_reviewed_by=$3,updated_at=now()
           WHERE id=$1`,
@@ -1406,7 +1406,7 @@ export async function reviewCompliance(
       compliance.works_with_minors
     ) {
       await client.query(
-        `UPDATE bookfit.professional_legal_compliance
+        `UPDATE buqfit.professional_legal_compliance
             SET minor_certificate_status='rejected',minor_review_note=$2,
                 minor_reviewed_at=now(),minor_reviewed_by=$3,updated_at=now()
           WHERE id=$1`,
@@ -1420,7 +1420,7 @@ export async function reviewCompliance(
       );
     }
     await client.query(
-      `INSERT INTO bookfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
+      `INSERT INTO buqfit.audit_events(actor_id,action,entity_kind,entity_id,metadata)
        VALUES($1,'professional.compliance_reviewed','professional_compliance',$2,$3::jsonb)`,
       [
         actor.actorId,
@@ -1438,7 +1438,7 @@ async function requireComplianceDocument(
   kind: "declaration" | "insurance",
 ): Promise<void> {
   const result = await client.query(
-    `SELECT 1 FROM bookfit.professional_private_documents
+    `SELECT 1 FROM buqfit.professional_private_documents
       WHERE compliance_id=$1 AND document_kind=$2 LIMIT 1`,
     [complianceId, kind],
   );

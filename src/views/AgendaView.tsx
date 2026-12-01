@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  bookfitApi,
+  buqfitApi,
   type AgendaEvent,
-  type BookFitActor,
-} from "../api/bookfit.ts";
+  type BuqFitActor,
+} from "../api/buqfit.ts";
 import {
   getCalendarMonthGrid,
   getCalendarPeriodRange,
@@ -20,7 +20,7 @@ type AgendaFeedback = {
 } | null;
 
 type AgendaViewProps = {
-  actor: BookFitActor;
+  actor: BuqFitActor;
   agenda: AgendaEvent[];
   onLoadRange: (from: string, to: string) => Promise<void>;
   onRefresh: (range?: CalendarDateRange) => Promise<void>;
@@ -192,7 +192,7 @@ export function AgendaView({
 
     setBusyId(event.occurrenceId);
     try {
-      await bookfitApi.post(`/occurrences/${event.occurrenceId}/cancel`, {});
+      await buqfitApi.post(`/occurrences/${event.occurrenceId}/cancel`, {});
       onFeedback({
         kind: "success",
         message:
@@ -214,7 +214,7 @@ export function AgendaView({
     if (!sendingFor) return;
     setBusyId(event.occurrenceId);
     try {
-      await bookfitApi.post("/information-requests", {
+      await buqfitApi.post("/information-requests", {
         bookingOccurrenceId: sendingFor.occurrenceId,
         recipientKind: sendingFor.kind,
         body: body.trim(),

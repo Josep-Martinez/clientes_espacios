@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
-  bookfitApi,
+  buqfitApi,
   type ProfessionalCompliance,
   type ProfessionalCredential,
   type ProfessionalCredentialDashboard,
-} from "../api/bookfit.ts";
+} from "../api/buqfit.ts";
 
 type Feedback = { kind: "success" | "error" | "info"; message: string };
 
@@ -26,7 +26,7 @@ function statusLabel(status: string): string {
   const labels: Record<string, string> = {
     missing: "Pendiente de aportar",
     pending: "Pendiente de revisión",
-    verified: "Revisada por BookFit",
+    verified: "Revisada por BuqFit",
     declared: "Declarada por el profesional",
     rejected: "Rechazada",
     expired: "Caducada",
@@ -68,7 +68,7 @@ export function ProfessionalCredentialsPanel({
   const [file, setFile] = useState<File | null>(null);
 
   const reload = useCallback(async () => {
-    const value = await bookfitApi.get<ProfessionalCredentialDashboard>(
+    const value = await buqfitApi.get<ProfessionalCredentialDashboard>(
       "/professional/credentials",
     );
     setDashboard(value);
@@ -76,7 +76,7 @@ export function ProfessionalCredentialsPanel({
 
   useEffect(() => {
     let active = true;
-    bookfitApi
+    buqfitApi
       .get<ProfessionalCredentialDashboard>("/professional/credentials")
       .then((value) => {
         if (active) setDashboard(value);
@@ -112,7 +112,7 @@ export function ProfessionalCredentialsPanel({
     setBusy(true);
     try {
       const selectedOption = dashboard.options[optionIndex];
-      const created = await bookfitApi.post<ProfessionalCredential>(
+      const created = await buqfitApi.post<ProfessionalCredential>(
         "/professional/credentials",
         kind === "enabling"
           ? {
@@ -138,7 +138,7 @@ export function ProfessionalCredentialsPanel({
               isPublic,
             },
       );
-      await bookfitApi.uploadFile(
+      await buqfitApi.uploadFile(
         `/professional/credentials/${created.id}/document`,
         file,
       );
@@ -180,7 +180,7 @@ export function ProfessionalCredentialsPanel({
     }
     setBusy(true);
     try {
-      await bookfitApi.uploadFile(
+      await buqfitApi.uploadFile(
         `/professional/credentials/${credential.id}/document`,
         nextFile,
       );
@@ -224,7 +224,7 @@ export function ProfessionalCredentialsPanel({
   ) {
     setBusy(true);
     try {
-      await bookfitApi.patch("/professional/compliance", {
+      await buqfitApi.patch("/professional/compliance", {
         territoryCode: current.territoryCode,
         professionCode: current.professionCode,
         declarationDate: values.declarationDate,
@@ -273,7 +273,7 @@ export function ProfessionalCredentialsPanel({
     }
     setBusy(true);
     try {
-      await bookfitApi.uploadFile(
+      await buqfitApi.uploadFile(
         `/professional/compliance/${compliance.id}/documents/${documentKind}`,
         nextFile,
       );
@@ -473,7 +473,7 @@ export function ProfessionalCredentialsPanel({
         {kind === "enabling" && dashboard.options.length === 0 && (
           <p className="bf-inline-notice">
             Tus servicios aún no tienen una regla de habilitación configurada.
-            BookFit no aceptará una titulación genérica para desbloquearlos.
+            BuqFit no aceptará una titulación genérica para desbloquearlos.
           </p>
         )}
         <button
@@ -523,7 +523,7 @@ export function ProfessionalCredentialsPanel({
         ))}
       </div>
       <p className="bf-privacy-note">
-        Si trabajas habitualmente con menores, BookFit solo registra la fecha y
+        Si trabajas habitualmente con menores, BuqFit solo registra la fecha y
         el estado de comprobación. No guarda ni solicita una copia del
         certificado de antecedentes.
       </p>
@@ -808,7 +808,7 @@ function ComplianceCard({
             value={minorCertificateCheckedAt}
           />
           <small>
-            Debe corresponder al año de la declaración responsable. BookFit no
+            Debe corresponder al año de la declaración responsable. BuqFit no
             guarda la copia.
           </small>
           <span className={statusClass(compliance.minorCertificateStatus)}>

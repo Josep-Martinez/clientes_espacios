@@ -1,25 +1,25 @@
 -- Structured professional credentials, jurisdiction-aware requirements,
 -- private evidence and server-side eligibility checks.
 
-ALTER TABLE bookfit.actor_roles
+ALTER TABLE buqfit.actor_roles
   DROP CONSTRAINT actor_roles_role_check;
-ALTER TABLE bookfit.actor_roles
+ALTER TABLE buqfit.actor_roles
   ADD CONSTRAINT actor_roles_role_check
   CHECK (role IN ('client', 'professional', 'space_manager', 'credential_reviewer'));
 
-ALTER TABLE bookfit.professionals
+ALTER TABLE buqfit.professionals
   ADD COLUMN years_experience integer CHECK (years_experience BETWEEN 0 AND 80),
   ADD COLUMN languages text[] NOT NULL DEFAULT ARRAY['es']
     CHECK (cardinality(languages) BETWEEN 1 AND 8);
 
-ALTER TABLE bookfit.services
+ALTER TABLE buqfit.services
   ADD COLUMN qualification_scope_code text,
   ADD COLUMN qualification_required boolean NOT NULL DEFAULT true,
   ADD COLUMN territory_code text NOT NULL DEFAULT 'ES-VC'
     CHECK (territory_code ~ '^[A-Z]{2}(-[A-Z0-9]{2,8})?$'),
   ADD COLUMN serves_minors boolean NOT NULL DEFAULT false;
 
-UPDATE bookfit.services
+UPDATE buqfit.services
    SET qualification_scope_code = CASE slug
          WHEN 'entrenamiento-uno-a-uno' THEN 'physical_preparation'
          WHEN 'entrenamiento-gimnasio' THEN 'physical_preparation'
@@ -38,7 +38,7 @@ UPDATE bookfit.services
    'nutricion-online','masaje-deportivo'
  );
 
-CREATE TABLE bookfit.professional_qualification_rules (
+CREATE TABLE buqfit.professional_qualification_rules (
   territory_code text NOT NULL CHECK (territory_code ~ '^[A-Z]{2}(-[A-Z0-9]{2,8})?$'),
   profession_code text NOT NULL CHECK (length(profession_code) BETWEEN 2 AND 80),
   profession_name text NOT NULL CHECK (length(profession_name) BETWEEN 2 AND 140),
@@ -54,12 +54,12 @@ CREATE TABLE bookfit.professional_qualification_rules (
   PRIMARY KEY (territory_code, qualification_scope_code, qualification_code)
 );
 CREATE INDEX professional_qualification_rules_scope_idx
-  ON bookfit.professional_qualification_rules(territory_code, qualification_scope_code)
+  ON buqfit.professional_qualification_rules(territory_code, qualification_scope_code)
   WHERE is_active;
 
-CREATE TABLE bookfit.professional_credentials (
+CREATE TABLE buqfit.professional_credentials (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  professional_id uuid NOT NULL REFERENCES bookfit.professionals(id) ON DELETE CASCADE,
+  professional_id uuid NOT NULL REFERENCES buqfit.professionals(id) ON DELETE CASCADE,
   credential_kind text NOT NULL CHECK (credential_kind IN ('enabling', 'complementary')),
   territory_code text NOT NULL CHECK (territory_code ~ '^[A-Z]{2}(-[A-Z0-9]{2,8})?$'),
   qualification_scope_code text,
@@ -74,7 +74,7 @@ CREATE TABLE bookfit.professional_credentials (
   is_public boolean NOT NULL DEFAULT true,
   review_note text CHECK (review_note IS NULL OR length(review_note) <= 500),
   reviewed_at timestamptz,
-  reviewed_by uuid REFERENCES bookfit.actors(id),
+  reviewed_by uuid REFERENCES buqfit.actors(id),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CHECK (valid_until IS NULL OR issued_on IS NULL OR valid_until >= issued_on),
@@ -95,17 +95,17 @@ CREATE TABLE bookfit.professional_credentials (
     OR (status <> 'pending' AND reviewed_at IS NOT NULL AND reviewed_by IS NOT NULL)
   ),
   FOREIGN KEY (territory_code, qualification_scope_code, qualification_code)
-    REFERENCES bookfit.professional_qualification_rules(territory_code, qualification_scope_code, qualification_code)
+    REFERENCES buqfit.professional_qualification_rules(territory_code, qualification_scope_code, qualification_code)
     MATCH SIMPLE
 );
 CREATE INDEX professional_credentials_owner_idx
-  ON bookfit.professional_credentials(professional_id, created_at DESC);
+  ON buqfit.professional_credentials(professional_id, created_at DESC);
 CREATE INDEX professional_credentials_review_idx
-  ON bookfit.professional_credentials(status, updated_at DESC);
+  ON buqfit.professional_credentials(status, updated_at DESC);
 
-CREATE TABLE bookfit.professional_legal_compliance (
+CREATE TABLE buqfit.professional_legal_compliance (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  professional_id uuid NOT NULL REFERENCES bookfit.professionals(id) ON DELETE CASCADE,
+  professional_id uuid NOT NULL REFERENCES buqfit.professionals(id) ON DELETE CASCADE,
   territory_code text NOT NULL CHECK (territory_code ~ '^[A-Z]{2}(-[A-Z0-9]{2,8})?$'),
   profession_code text NOT NULL CHECK (length(profession_code) BETWEEN 2 AND 80),
   declaration_status text NOT NULL DEFAULT 'missing'
@@ -116,7 +116,7 @@ CREATE TABLE bookfit.professional_legal_compliance (
   ),
   declaration_review_note text CHECK (declaration_review_note IS NULL OR length(declaration_review_note) <= 500),
   declaration_reviewed_at timestamptz,
-  declaration_reviewed_by uuid REFERENCES bookfit.actors(id),
+  declaration_reviewed_by uuid REFERENCES buqfit.actors(id),
   insurance_status text NOT NULL DEFAULT 'missing'
     CHECK (insurance_status IN ('missing', 'pending', 'verified', 'rejected')),
   insurance_coverage_kind text CHECK (insurance_coverage_kind IN (
@@ -125,14 +125,14 @@ CREATE TABLE bookfit.professional_legal_compliance (
   insurance_valid_until date,
   insurance_review_note text CHECK (insurance_review_note IS NULL OR length(insurance_review_note) <= 500),
   insurance_reviewed_at timestamptz,
-  insurance_reviewed_by uuid REFERENCES bookfit.actors(id),
+  insurance_reviewed_by uuid REFERENCES buqfit.actors(id),
   works_with_minors boolean NOT NULL DEFAULT false,
   minor_certificate_status text NOT NULL DEFAULT 'not_applicable'
     CHECK (minor_certificate_status IN ('not_applicable', 'pending', 'verified', 'rejected', 'expired')),
   minor_certificate_checked_at date,
   minor_review_note text CHECK (minor_review_note IS NULL OR length(minor_review_note) <= 500),
   minor_reviewed_at timestamptz,
-  minor_reviewed_by uuid REFERENCES bookfit.actors(id),
+  minor_reviewed_by uuid REFERENCES buqfit.actors(id),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (professional_id, territory_code, profession_code),
@@ -153,15 +153,15 @@ CREATE TABLE bookfit.professional_legal_compliance (
   )
 );
 CREATE INDEX professional_legal_compliance_owner_idx
-  ON bookfit.professional_legal_compliance(professional_id, territory_code, profession_code);
+  ON buqfit.professional_legal_compliance(professional_id, territory_code, profession_code);
 CREATE INDEX professional_legal_compliance_review_idx
-  ON bookfit.professional_legal_compliance(declaration_status, insurance_status, minor_certificate_status);
+  ON buqfit.professional_legal_compliance(declaration_status, insurance_status, minor_certificate_status);
 
-CREATE TABLE bookfit.professional_private_documents (
+CREATE TABLE buqfit.professional_private_documents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  professional_id uuid NOT NULL REFERENCES bookfit.professionals(id) ON DELETE CASCADE,
-  credential_id uuid REFERENCES bookfit.professional_credentials(id) ON DELETE CASCADE,
-  compliance_id uuid REFERENCES bookfit.professional_legal_compliance(id) ON DELETE CASCADE,
+  professional_id uuid NOT NULL REFERENCES buqfit.professionals(id) ON DELETE CASCADE,
+  credential_id uuid REFERENCES buqfit.professional_credentials(id) ON DELETE CASCADE,
+  compliance_id uuid REFERENCES buqfit.professional_legal_compliance(id) ON DELETE CASCADE,
   document_kind text NOT NULL CHECK (document_kind IN ('qualification', 'supplementary', 'declaration', 'insurance')),
   original_filename text NOT NULL CHECK (length(original_filename) BETWEEN 1 AND 180),
   content_type text NOT NULL CHECK (content_type IN ('application/pdf', 'image/jpeg', 'image/png')),
@@ -171,25 +171,25 @@ CREATE TABLE bookfit.professional_private_documents (
   CHECK (num_nonnulls(credential_id, compliance_id) = 1)
 );
 CREATE INDEX professional_private_documents_credential_idx
-  ON bookfit.professional_private_documents(credential_id, created_at DESC)
+  ON buqfit.professional_private_documents(credential_id, created_at DESC)
   WHERE credential_id IS NOT NULL;
 CREATE INDEX professional_private_documents_compliance_idx
-  ON bookfit.professional_private_documents(compliance_id, created_at DESC)
+  ON buqfit.professional_private_documents(compliance_id, created_at DESC)
   WHERE compliance_id IS NOT NULL;
 
 -- Preserve the previous free-text field as a private, unverified complementary
 -- entry. It cannot satisfy service eligibility and is not shown publicly.
-INSERT INTO bookfit.professional_credentials (
+INSERT INTO buqfit.professional_credentials (
   professional_id, credential_kind, territory_code, title, issuer, status, is_public
 )
 SELECT professional_id, 'complementary', 'ES-VC', btrim(qualifications),
        'Importado del perfil anterior', 'pending', false
-  FROM bookfit.professional_preferences
+  FROM buqfit.professional_preferences
  WHERE length(btrim(qualifications)) BETWEEN 2 AND 300;
 
-ALTER TABLE bookfit.professional_preferences DROP COLUMN qualifications;
+ALTER TABLE buqfit.professional_preferences DROP COLUMN qualifications;
 
-INSERT INTO bookfit.professional_qualification_rules (
+INSERT INTO buqfit.professional_qualification_rules (
   territory_code, profession_code, profession_name, qualification_scope_code,
   qualification_code, qualification_name, legal_reference, legal_source_url,
   requires_responsible_declaration, requires_professional_insurance
@@ -244,18 +244,18 @@ ON CONFLICT (territory_code, qualification_scope_code, qualification_code) DO UP
       requires_professional_insurance=EXCLUDED.requires_professional_insurance,
       is_active=true;
 
-UPDATE bookfit.professional_qualification_rules
+UPDATE buqfit.professional_qualification_rules
    SET acceptance_deadline=DATE '2028-01-26'
  WHERE territory_code='ES-VC' AND qualification_code='monitor_transition';
 
-CREATE OR REPLACE FUNCTION bookfit.is_service_eligible(
+CREATE OR REPLACE FUNCTION buqfit.is_service_eligible(
   p_service_id uuid,
   p_as_of date DEFAULT ((now() AT TIME ZONE 'Europe/Madrid')::date)
 ) RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY INVOKER
-SET search_path = pg_catalog, bookfit
+SET search_path = pg_catalog, buqfit
 AS $$
   SELECT COALESCE((
     SELECT CASE
@@ -263,8 +263,8 @@ AS $$
       WHEN s.qualification_scope_code IS NULL THEN false
       ELSE EXISTS (
         SELECT 1
-        FROM bookfit.professional_qualification_rules r
-        JOIN bookfit.professional_credentials c
+        FROM buqfit.professional_qualification_rules r
+        JOIN buqfit.professional_credentials c
           ON c.professional_id = s.professional_id
          AND c.credential_kind = 'enabling'
          AND c.territory_code = r.territory_code
@@ -281,7 +281,7 @@ AS $$
            c.valid_until IS NOT NULL
            AND c.valid_until <= r.acceptance_deadline
          ))
-        LEFT JOIN bookfit.professional_legal_compliance lc
+        LEFT JOIN buqfit.professional_legal_compliance lc
           ON lc.professional_id = s.professional_id
          AND lc.territory_code = r.territory_code
          AND lc.profession_code = r.profession_code
@@ -317,17 +317,17 @@ AS $$
           ))
       )
     END
-    FROM bookfit.services s
+    FROM buqfit.services s
     WHERE s.id = p_service_id
   ), false);
 $$;
 
-GRANT SELECT ON bookfit.professional_qualification_rules TO bookfit_runtime;
+GRANT SELECT ON buqfit.professional_qualification_rules TO buqfit_runtime;
 GRANT SELECT, INSERT, UPDATE ON
-  bookfit.professional_credentials,
-  bookfit.professional_legal_compliance
-TO bookfit_runtime;
+  buqfit.professional_credentials,
+  buqfit.professional_legal_compliance
+TO buqfit_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON
-  bookfit.professional_private_documents
-TO bookfit_runtime;
-GRANT EXECUTE ON FUNCTION bookfit.is_service_eligible(uuid, date) TO bookfit_runtime;
+  buqfit.professional_private_documents
+TO buqfit_runtime;
+GRANT EXECUTE ON FUNCTION buqfit.is_service_eligible(uuid, date) TO buqfit_runtime;

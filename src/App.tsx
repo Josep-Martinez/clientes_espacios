@@ -7,10 +7,10 @@ import {
   type FormEvent,
 } from "react";
 import {
-  bookfitApi,
+  buqfitApi,
   type AgendaEvent,
   type AvailabilitySlot,
-  type BookFitActor,
+  type BuqFitActor,
   type Catalog,
   type Checkout,
   type CheckoutPaymentResult,
@@ -21,7 +21,7 @@ import {
   type Service,
   type Space,
   type SpaceMetrics,
-} from "./api/bookfit.ts";
+} from "./api/buqfit.ts";
 import type { CalendarDateRange } from "./domain/calendar.ts";
 import { AgendaView } from "./views/AgendaView.tsx";
 import { HowItWorksView } from "./views/HowItWorksView.tsx";
@@ -55,8 +55,8 @@ const LANGUAGE_LABELS: Record<string, string> = {
 };
 
 function hasRole(
-  actor: BookFitActor | null,
-  role: BookFitActor["roles"][number],
+  actor: BuqFitActor | null,
+  role: BuqFitActor["roles"][number],
 ): boolean {
   return Boolean(actor?.roles.includes(role));
 }
@@ -111,7 +111,7 @@ function money(cents: number): string {
 }
 
 function initials(name: string | null | undefined): string {
-  const safeName = typeof name === "string" && name.trim() ? name : "BookFit";
+  const safeName = typeof name === "string" && name.trim() ? name : "BuqFit";
   return (
     safeName
       .split(/\s+/)
@@ -126,8 +126,8 @@ function startOfToday(): string {
   return dateKey(new Date());
 }
 
-function getRoleLabel(roles: BookFitActor["roles"]): string {
-  const labels: Record<BookFitActor["roles"][number], string> = {
+function getRoleLabel(roles: BuqFitActor["roles"]): string {
+  const labels: Record<BuqFitActor["roles"][number], string> = {
     client: "Cliente",
     professional: "Profesional",
     space_manager: "Gestor de espacio",
@@ -168,25 +168,25 @@ function selectedData<T>(
   );
 }
 
-function actorFromPayload(payload: unknown): BookFitActor | null {
+function actorFromPayload(payload: unknown): BuqFitActor | null {
   if (!payload || typeof payload !== "object") return null;
   const record = payload as Record<string, unknown>;
   const candidate = (record.actor ??
     record.me ??
-    payload) as Partial<BookFitActor>;
+    payload) as Partial<BuqFitActor>;
   if (typeof candidate.actorId !== "string" || !Array.isArray(candidate.roles))
     return null;
   return {
     actorId: candidate.actorId,
     name: typeof candidate.name === "string" ? candidate.name : "Cuenta demo",
-    roles: candidate.roles as BookFitActor["roles"],
+    roles: candidate.roles as BuqFitActor["roles"],
     professionalId: candidate.professionalId ?? null,
     spaceIds: Array.isArray(candidate.spaceIds) ? candidate.spaceIds : [],
   };
 }
 
 export default function App() {
-  const [actor, setActor] = useState<BookFitActor | null>(null);
+  const [actor, setActor] = useState<BuqFitActor | null>(null);
   const [profiles, setProfiles] = useState<DemoProfile[]>([]);
   const [catalog, setCatalog] = useState<Catalog>({
     locations: [],
@@ -207,7 +207,7 @@ export default function App() {
   const loadAgendaRange = useCallback(async (from: string, to: string) => {
     const requestId = agendaRangeRequest.current + 1;
     agendaRangeRequest.current = requestId;
-    const result = await bookfitApi.get<
+    const result = await buqfitApi.get<
       AgendaEvent[] | { items?: AgendaEvent[] }
     >(`/agenda?from=${from}&to=${to}`);
     if (agendaRangeRequest.current === requestId)
@@ -215,7 +215,7 @@ export default function App() {
   }, []);
 
   const refreshAccount = useCallback(
-    async (currentActor: BookFitActor | null, range?: CalendarDateRange) => {
+    async (currentActor: BuqFitActor | null, range?: CalendarDateRange) => {
       if (!currentActor) {
         agendaRangeRequest.current += 1;
         setAgenda([]);
@@ -226,7 +226,7 @@ export default function App() {
       const to = range?.to ?? dateAfter(90);
       const [, requestResult] = await Promise.allSettled([
         loadAgendaRange(from, to),
-        bookfitApi.get<
+        buqfitApi.get<
           InformationRequest[] | { requests?: InformationRequest[] }
         >(`/information-requests`),
       ]);
@@ -240,7 +240,7 @@ export default function App() {
     const params = new URLSearchParams();
     if (query.trim()) params.set("query", query.trim());
     const suffix = params.size ? `?${params.toString()}` : "";
-    const result = await bookfitApi.get<Catalog>(`/catalog${suffix}`);
+    const result = await buqfitApi.get<Catalog>(`/catalog${suffix}`);
     setCatalog({
       locations: result.locations ?? [],
       professionals: result.professionals ?? [],
@@ -256,9 +256,9 @@ export default function App() {
       try {
         const [meResult, catalogResult, profilesResult] =
           await Promise.allSettled([
-            bookfitApi.get<unknown>("/me"),
-            bookfitApi.get<Catalog>("/catalog"),
-            bookfitApi.get<DemoProfile[] | { profiles?: DemoProfile[] }>(
+            buqfitApi.get<unknown>("/me"),
+            buqfitApi.get<Catalog>("/catalog"),
+            buqfitApi.get<DemoProfile[] | { profiles?: DemoProfile[] }>(
               "/dev/profiles",
             ),
           ]);
@@ -294,7 +294,7 @@ export default function App() {
             message:
               error instanceof Error
                 ? error.message
-                : "No se pudo iniciar BookFit.",
+                : "No se pudo iniciar BuqFit.",
           });
       } finally {
         if (mounted) setLoading(false);
@@ -310,7 +310,7 @@ export default function App() {
     setBusy(true);
     setFeedback(null);
     try {
-      const result = await bookfitApi.post<unknown>("/dev/session", {
+      const result = await buqfitApi.post<unknown>("/dev/session", {
         profileId,
       });
       const nextActor = actorFromPayload(result);
@@ -338,7 +338,7 @@ export default function App() {
   async function signOut(): Promise<void> {
     setBusy(true);
     try {
-      await bookfitApi.delete("/dev/session");
+      await buqfitApi.delete("/dev/session");
       agendaRangeRequest.current += 1;
       setActor(null);
       setAgenda([]);
@@ -375,7 +375,7 @@ export default function App() {
       </a>
       <header className="bf-header">
         <button
-          aria-label="BookFit, explorar"
+          aria-label="BuqFit, explorar"
           className="bf-brand"
           onClick={() => setPage("explore")}
           type="button"
@@ -383,7 +383,7 @@ export default function App() {
           <span className="bf-brand-mark" aria-hidden="true">
             B
           </span>
-          <span>BookFit</span>
+          <span>BuqFit</span>
         </button>
         <nav aria-label="Navegación principal" className="bf-nav">
           <button
@@ -494,7 +494,7 @@ export default function App() {
         )}
         {loading ? (
           <section className="bf-loading" aria-live="polite">
-            Cargando BookFit…
+            Cargando BuqFit…
           </section>
         ) : (
           <>
@@ -552,7 +552,7 @@ export default function App() {
         )}
       </main>
       <footer className="bf-footer">
-        <strong>BookFit</strong>
+        <strong>BuqFit</strong>
         <span>Un espacio para moverte mejor.</span>
         <span>Primera versión local · datos sintéticos</span>
       </footer>
@@ -575,10 +575,10 @@ export default function App() {
           onPay={async (outcome) => {
             setBusy(true);
             try {
-              const result = await bookfitApi.post<CheckoutPaymentResult>(
+              const result = await buqfitApi.post<CheckoutPaymentResult>(
                 `/dev/checkouts/${checkout.checkoutId}/pay`,
                 { outcome },
-                bookfitApi.idempotencyKey(),
+                buqfitApi.idempotencyKey(),
               );
               setCheckout((current) =>
                 current
@@ -634,7 +634,7 @@ function ProfileDialog({
   onSelect,
   onSignOut,
 }: {
-  actor: BookFitActor | null;
+  actor: BuqFitActor | null;
   profiles: DemoProfile[];
   busy: boolean;
   onClose: () => void;
@@ -722,7 +722,7 @@ function ExplorePage({
   onError,
   onSuccess,
 }: {
-  actor: BookFitActor | null;
+  actor: BuqFitActor | null;
   catalog: Catalog;
   onLogin: () => void;
   onRefresh: (query?: string) => Promise<void>;
@@ -801,7 +801,7 @@ function ExplorePage({
         from: dateRange.from,
         to: dateRange.to,
       });
-      const result = await bookfitApi.get<
+      const result = await buqfitApi.get<
         ClassSession[] | { sessions?: ClassSession[] }
       >(`/classes?${params}`);
       setClasses(
@@ -831,7 +831,7 @@ function ExplorePage({
         areaLocationId,
         seats: String(seats),
       });
-      const result = await bookfitApi.get<
+      const result = await buqfitApi.get<
         AvailabilitySlot[] | { slots?: AvailabilitySlot[] }
       >(`/availability?${params}`);
       const options = selectedData(result);
@@ -901,7 +901,7 @@ function ExplorePage({
           ...(selectedSpaceId ? { spaceId: selectedSpaceId } : {}),
         });
       }
-      const result = await bookfitApi.post<Checkout>(
+      const result = await buqfitApi.post<Checkout>(
         "/checkouts",
         {
           serviceId: service.id,
@@ -909,7 +909,7 @@ function ExplorePage({
           seats,
           slots: selections,
         },
-        bookfitApi.idempotencyKey(),
+        buqfitApi.idempotencyKey(),
       );
       onCheckout(result);
       onSuccess(
@@ -936,7 +936,7 @@ function ExplorePage({
       areaLocationId,
       seats: String(seats),
     });
-    const result = await bookfitApi.get<
+    const result = await buqfitApi.get<
       AvailabilitySlot[] | { slots?: AvailabilitySlot[] }
     >(`/availability?${params}`);
     return (
@@ -957,7 +957,7 @@ function ExplorePage({
     );
     setLocalBusy(true);
     try {
-      const result = await bookfitApi.post<Checkout>(
+      const result = await buqfitApi.post<Checkout>(
         "/checkouts",
         {
           serviceId: service.id,
@@ -970,7 +970,7 @@ function ExplorePage({
             classSessionId: session.id,
           })),
         },
-        bookfitApi.idempotencyKey(),
+        buqfitApi.idempotencyKey(),
       );
       onCheckout(result);
       onSuccess("Plazas retenidas durante 10 minutos.");
@@ -991,7 +991,7 @@ function ExplorePage({
       return;
     }
     try {
-      await bookfitApi.post(`/classes/${session.id}/waitlist`, { seats });
+      await buqfitApi.post(`/classes/${session.id}/waitlist`, { seats });
       onSuccess(
         "Te has apuntado a la lista de espera. No se ha reservado ni cobrado ninguna plaza.",
       );
@@ -1024,7 +1024,7 @@ function ExplorePage({
           </div>
         </div>
         <div className="bf-hero-card">
-          <span className="bf-card-kicker">BOOKFIT CONECTA</span>
+          <span className="bf-card-kicker">BUQFIT CONECTA</span>
           <div className="bf-orbit">
             <span>Cliente</span>
             <i />
@@ -1145,7 +1145,7 @@ function ExplorePage({
                               {credential.status === "example"
                                 ? "Revisión de ejemplo"
                                 : credential.status === "verified"
-                                  ? "Revisada por BookFit"
+                                  ? "Revisada por BuqFit"
                                   : "Declarada por el profesional"}
                               {credential.kind === "enabling" &&
                               credential.declarationDate
@@ -1430,7 +1430,7 @@ function ExplorePage({
             <div className="bf-pricing-note">
               <span>€</span>
               <p>
-                Precio final calculado por BookFit al crear el checkout. Incluye
+                Precio final calculado por BuqFit al crear el checkout. Incluye
                 el desglose antes de simular el pago.
               </p>
             </div>
@@ -1503,7 +1503,7 @@ function ExplorePage({
                                 {credential.status === "example"
                                   ? "Revisión de ejemplo"
                                   : credential.status === "verified"
-                                    ? "Revisada por BookFit"
+                                    ? "Revisada por BuqFit"
                                     : "Declarada por el profesional"}
                                 {credential.kind === "enabling" &&
                                 credential.declarationDate
@@ -1589,7 +1589,7 @@ function ProfessionalPage({
   catalog,
   onFeedback,
 }: {
-  actor: BookFitActor;
+  actor: BuqFitActor;
   catalog: Catalog;
   onFeedback: (feedback: Feedback) => void;
 }) {
@@ -1601,7 +1601,7 @@ function ProfessionalPage({
   );
   useEffect(() => {
     let active = true;
-    bookfitApi
+    buqfitApi
       .get<ProfessionalPreferences>("/professional/preferences")
       .then((value) => {
         if (active) setPreferences(value);
@@ -1642,7 +1642,7 @@ function ProfessionalPage({
     if (!preferences) return;
     setBusy(true);
     try {
-      const saved = await bookfitApi.patch<ProfessionalPreferences>(
+      const saved = await buqfitApi.patch<ProfessionalPreferences>(
         "/professional/preferences",
         preferences,
       );
@@ -1850,7 +1850,7 @@ function ProfessionalPage({
               ))}
           </ul>
           <p className="bf-privacy-note">
-            La agenda privada no se enseña al público. BookFit publica solo los
+            La agenda privada no se enseña al público. BuqFit publica solo los
             huecos que cumplen tus horarios y el tiempo de viaje.
           </p>
         </aside>
@@ -1893,7 +1893,7 @@ function SpacesPage({
   spaces,
   onFeedback,
 }: {
-  actor: BookFitActor;
+  actor: BuqFitActor;
   spaces: Space[];
   onFeedback: (feedback: Feedback) => void;
 }) {
@@ -1907,7 +1907,7 @@ function SpacesPage({
 
   useEffect(() => {
     let active = true;
-    bookfitApi
+    buqfitApi
       .get<Space[] | { spaces?: Space[] }>("/my-spaces")
       .then((result) => {
         if (!active) return;
@@ -1940,7 +1940,7 @@ function SpacesPage({
     let active = true;
     const from = startOfToday();
     const to = dateAfter(30);
-    bookfitApi
+    buqfitApi
       .get<SpaceMetrics>(
         `/my-spaces/${selectedSpaceId}/metrics?from=${from}&to=${to}`,
       )
@@ -2094,7 +2094,7 @@ function RequestsPage({
   onRefresh,
   onFeedback,
 }: {
-  actor: BookFitActor;
+  actor: BuqFitActor;
   requests: InformationRequest[];
   onRefresh: () => Promise<void>;
   onFeedback: (feedback: Feedback) => void;
@@ -2111,7 +2111,7 @@ function RequestsPage({
   async function markRead(request: InformationRequest): Promise<void> {
     setBusyId(request.id);
     try {
-      await bookfitApi.patch(`/information-requests/${request.id}/read`, {});
+      await buqfitApi.patch(`/information-requests/${request.id}/read`, {});
       await onRefresh();
     } catch (error) {
       onFeedback({

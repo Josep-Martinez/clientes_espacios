@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  bookfitApi,
+  buqfitApi,
   type ProfessionalCredential,
   type ReviewDashboard,
-} from "../api/bookfit.ts";
+} from "../api/buqfit.ts";
 
 type Feedback = { kind: "success" | "error" | "info"; message: string };
 
@@ -30,12 +30,12 @@ export function CredentialReviewView({
   const [notes, setNotes] = useState<Record<string, string>>({});
 
   const reload = useCallback(async () => {
-    setQueue(await bookfitApi.get<ReviewDashboard>("/admin/reviews"));
+    setQueue(await buqfitApi.get<ReviewDashboard>("/admin/reviews"));
   }, []);
 
   useEffect(() => {
     let active = true;
-    bookfitApi
+    buqfitApi
       .get<ReviewDashboard>("/admin/reviews")
       .then((value) => {
         if (active) setQueue(value);
@@ -66,7 +66,7 @@ export function CredentialReviewView({
   ) {
     setBusyId(credential.id);
     try {
-      await bookfitApi.patch(`/admin/reviews/credentials/${credential.id}`, {
+      await buqfitApi.patch(`/admin/reviews/credentials/${credential.id}`, {
         status,
         reviewNote: notes[credential.id] || null,
       });
@@ -99,7 +99,7 @@ export function CredentialReviewView({
     const id = String(row.id);
     setBusyId(id);
     try {
-      await bookfitApi.patch(`/admin/reviews/compliance/${id}`, {
+      await buqfitApi.patch(`/admin/reviews/compliance/${id}`, {
         item,
         status,
         reviewNote: notes[`${id}:${item}`] || null,

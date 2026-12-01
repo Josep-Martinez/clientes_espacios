@@ -15,7 +15,7 @@ const result = spawnSync(
     "types",
     "--local",
     "--schema",
-    "bookfit",
+    "buqfit",
     "--lang",
     "typescript",
   ],
@@ -63,6 +63,6 @@ if (checkOnly) {
   await mkdir(dirname(target), { recursive: true });
   await writeFile(target, generated, { mode: 0o644 });
   process.stdout.write(
-    "Tipos TypeScript generados desde el esquema local bookfit.\n",
+    "Tipos TypeScript generados desde el esquema local buqfit.\n",
   );
 }
