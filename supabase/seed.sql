@@ -445,16 +445,16 @@ WITH local_date AS (
 )
 INSERT INTO buqfit.booking_occurrences
 (id,order_id,service_date,starts_at,ends_at,status,location_id,x_service_cents,z_service_commission_cents,y_space_cents,w_space_commission_cents)
-SELECT '71000000-0000-4000-8000-000000000007','70000000-0000-4000-8000-000000000007',room_date,
+SELECT '71000000-0000-4000-8000-000000000007'::uuid,'70000000-0000-4000-8000-000000000007'::uuid,room_date,
        (room_date + time '12:00') AT TIME ZONE 'Europe/Madrid',
        (room_date + time '13:00') AT TIME ZONE 'Europe/Madrid','confirmed',
-       '20000000-0000-4000-8000-000000000004',3800,380,2000,240
+       '20000000-0000-4000-8000-000000000004'::uuid,3800,380,2000,240
 FROM slots
 UNION ALL
-SELECT '71000000-0000-4000-8000-000000000008','70000000-0000-4000-8000-000000000008',online_date,
+SELECT '71000000-0000-4000-8000-000000000008'::uuid,'70000000-0000-4000-8000-000000000008'::uuid,online_date,
        (online_date + time '17:00') AT TIME ZONE 'Europe/Madrid',
        (online_date + time '18:00') AT TIME ZONE 'Europe/Madrid','confirmed',
-       '20000000-0000-4000-8000-000000000008',3800,380,0,0
+       '20000000-0000-4000-8000-000000000008'::uuid,3800,380,0,0
 FROM slots;
 
 INSERT INTO buqfit.resource_allocations

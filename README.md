@@ -85,7 +85,7 @@ pnpm db:stop
 
 La próxima vez, vuelve a ejecutar `pnpm local:start` y `pnpm dev`. No hace falta reinstalar dependencias, volver a ejecutar `db reset` ni regenerar `.env.local` en el uso diario.
 
-Al ejecutar `pnpm dev`, BuqFit refresca las fechas de sus reservas demo cuando ya han pasado y asegura una consulta online de nutrición para probar esa modalidad. Solo modifica los registros semilla identificados por el proyecto; no reinicia la base ni altera reservas creadas desde la aplicación. También puedes ejecutar `pnpm local:calendar:refresh` para refrescar el calendario sin arrancar la web.
+Las reservas demo del calendario se insertan en la base local desde `supabase/seed.sql` al ejecutar `pnpm db:reset`. Al iniciar `pnpm dev`, BuqFit solo mueve hacia adelante las fechas de esas reservas cuando ya han pasado; no crea ni guarda datos fuera de la base y no reinicia la base. También puedes ejecutar `pnpm local:calendar:refresh` para actualizar las fechas sin arrancar la web.
 
 ## Abrir la base de datos local
 

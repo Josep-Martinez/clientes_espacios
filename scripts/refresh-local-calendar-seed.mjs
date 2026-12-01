@@ -1,5 +1,4 @@
 import pg from "pg";
-import { addAlbaDemoAppointments } from "./lib/albaCalendarSeed.mjs";
 import {
   readLocalSupabaseStatus,
   requireLoopbackUrl,
@@ -22,12 +21,8 @@ const ORDER_IDS = Array.from(
     `70000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
 );
 const TEMPORARY_SHIFT_DAYS = 100_000;
-const ONLINE_ORDER_ID = ORDER_IDS[5];
-const ONLINE_OCCURRENCE_ID = OCCURRENCE_IDS[5];
-const ONLINE_CLIENT_ID = "10000000-0000-4000-8000-000000000001";
-const ONLINE_PROFESSIONAL_ID = "30000000-0000-4000-8000-000000000007";
-const ONLINE_SERVICE_ID = "40000000-0000-4000-8000-000000000009";
-const ONLINE_LOCATION_ID = "20000000-0000-4000-8000-000000000008";
+
+// Calendar fixture rows live in supabase/seed.sql; this script only moves their dates forward.
 function getLocalAdminUrl() {
   const status = readLocalSupabaseStatus();
   const rawUrl = status.DB_URL ?? status.DATABASE_URL;
@@ -281,194 +276,6 @@ async function shiftDemoCalendarDates(client, shiftDays) {
   );
 }
 
-async function findOnlineAppointmentSlots(client) {
-  const result = await client.query(
-    `WITH candidates AS (
-       SELECT (local_today.today + day_offset)::date AS service_date,
-              slot.start_time,
-              (local_today.today + day_offset + slot.start_time)
-                AT TIME ZONE 'Europe/Madrid' AS starts_at,
-              (local_today.today + day_offset + slot.start_time + interval '45 minutes')
-                AT TIME ZONE 'Europe/Madrid' AS ends_at
-       FROM (SELECT (now() AT TIME ZONE 'Europe/Madrid')::date AS today) local_today
-       CROSS JOIN generate_series(1, 90) AS day_offset
-       CROSS JOIN (VALUES
-         (time '09:00'), (time '11:00'), (time '15:00'), (time '17:00')
-       ) AS slot(start_time)
-       WHERE EXTRACT(ISODOW FROM local_today.today + day_offset) BETWEEN 1 AND 6
-     )
-     SELECT c.service_date::text, c.starts_at, c.ends_at
-     FROM candidates c
-     JOIN buqfit.professional_hours hours
-       ON hours.professional_id = $1::uuid
-      AND hours.weekday = EXTRACT(DOW FROM c.service_date)::integer
-      AND c.start_time >= hours.opens_at
-      AND c.start_time + interval '45 minutes' <= hours.closes_at
-     WHERE NOT EXISTS (
-       SELECT 1 FROM buqfit.resource_allocations allocation
-       WHERE allocation.resource_kind = 'professional'
-         AND allocation.resource_id = $1::uuid
-         AND allocation.status IN ('held', 'confirmed')
-         AND tstzrange(c.starts_at, c.ends_at, '[)') &&
-             tstzrange(allocation.starts_at, allocation.ends_at, '[)')
-     )
-       AND NOT EXISTS (
-         SELECT 1 FROM buqfit.professional_blocks block
-         WHERE block.professional_id = $1::uuid
-           AND tstzrange(c.starts_at, c.ends_at, '[)') &&
-               tstzrange(block.starts_at, block.ends_at, '[)')
-       )
-     ORDER BY c.service_date, c.start_time
-     LIMIT 360`,
-    [ONLINE_PROFESSIONAL_ID],
-  );
-  return result.rows;
-}
-
-async function addOnlineDemoAppointment(client) {
-  const ready = await client.query(
-    `SELECT EXISTS (
-       SELECT 1 FROM buqfit.actors WHERE id = $1::uuid AND is_demo
-     ) AND EXISTS (
-       SELECT 1 FROM buqfit.professionals p
-       JOIN buqfit.actors a ON a.id = p.actor_id
-       JOIN buqfit.services s ON s.id = $2::uuid AND s.professional_id = p.id
-       WHERE p.id = $3::uuid AND a.is_demo
-         AND s.modalities @> ARRAY['online']::text[]
-     ) AND EXISTS (
-       SELECT 1 FROM buqfit.locations WHERE id = $4::uuid AND is_online
-     ) AS ready`,
-    [
-      ONLINE_CLIENT_ID,
-      ONLINE_SERVICE_ID,
-      ONLINE_PROFESSIONAL_ID,
-      ONLINE_LOCATION_ID,
-    ],
-  );
-  if (!ready.rows[0]?.ready) return false;
-
-  const existing = await client.query(
-    `SELECT 1
-     FROM buqfit.booking_occurrences
-     WHERE id = $1::uuid`,
-    [ONLINE_OCCURRENCE_ID],
-  );
-  if (existing.rowCount) return false;
-
-  await client.query(
-    "DELETE FROM buqfit.resource_allocations WHERE order_id = $1::uuid",
-    [ONLINE_ORDER_ID],
-  );
-  const slots = await findOnlineAppointmentSlots(client);
-  for (const slot of slots) {
-    await client.query("SAVEPOINT online_demo_seed");
-    try {
-      await client.query(
-        `INSERT INTO buqfit.orders
-           (id, client_actor_id, professional_id, service_id, space_id, mode,
-            seats, status, subtotal_service_cents, service_commission_cents,
-            subtotal_space_cents, space_commission_cents, total_cents)
-         SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, NULL, 'online', 1,
-                'paid', 4200, 420, 0, 0, 4620
-         WHERE EXISTS (
-           SELECT 1 FROM buqfit.actors
-           WHERE id = $2::uuid AND is_demo
-         )
-           AND EXISTS (
-             SELECT 1 FROM buqfit.professionals p
-             JOIN buqfit.actors a ON a.id = p.actor_id
-             WHERE p.id = $3::uuid AND a.is_demo
-           )
-         ON CONFLICT (id) DO NOTHING`,
-        [
-          ONLINE_ORDER_ID,
-          ONLINE_CLIENT_ID,
-          ONLINE_PROFESSIONAL_ID,
-          ONLINE_SERVICE_ID,
-        ],
-      );
-      await client.query(
-        `INSERT INTO buqfit.booking_occurrences
-           (id, order_id, service_date, starts_at, ends_at, status, location_id,
-            x_service_cents, z_service_commission_cents, y_space_cents,
-            w_space_commission_cents)
-         VALUES ($1::uuid, $2::uuid, $3::date, $4::timestamptz, $5::timestamptz,
-                 'confirmed', $6::uuid, 4200, 420, 0, 0)
-         ON CONFLICT (id) DO NOTHING`,
-        [
-          ONLINE_OCCURRENCE_ID,
-          ONLINE_ORDER_ID,
-          slot.service_date,
-          slot.starts_at,
-          slot.ends_at,
-          ONLINE_LOCATION_ID,
-        ],
-      );
-      const allocation = await client.query(
-        `INSERT INTO buqfit.resource_allocations
-           (resource_kind, resource_id, location_id, service_date, starts_at,
-            ends_at, order_id, status)
-         SELECT 'professional', $1::uuid, $2::uuid, $3::date, $4::timestamptz,
-                $5::timestamptz, $6::uuid, 'confirmed'
-         WHERE NOT EXISTS (
-           SELECT 1 FROM buqfit.resource_allocations
-           WHERE order_id = $6::uuid
-         )
-         ON CONFLICT ON CONSTRAINT resource_allocations_no_overlap DO NOTHING
-         RETURNING id`,
-        [
-          ONLINE_PROFESSIONAL_ID,
-          ONLINE_LOCATION_ID,
-          slot.service_date,
-          slot.starts_at,
-          slot.ends_at,
-          ONLINE_ORDER_ID,
-        ],
-      );
-      if (!allocation.rowCount) {
-        await client.query("ROLLBACK TO SAVEPOINT online_demo_seed");
-        await client.query("RELEASE SAVEPOINT online_demo_seed");
-        continue;
-      }
-
-      await client.query(
-        `INSERT INTO buqfit.order_lines (occurrence_id, line_type, description, amount_cents)
-         VALUES
-           ($1::uuid, 'service', 'Consulta de nutrición en línea', 4200),
-           ($1::uuid, 'service_commission', 'Comisión del servicio · ejemplo 10%', 420),
-           ($1::uuid, 'space', 'Uso del espacio', 0),
-           ($1::uuid, 'space_commission', 'Comisión del espacio · ejemplo 12%', 0)
-         ON CONFLICT (occurrence_id, line_type) DO NOTHING`,
-        [ONLINE_OCCURRENCE_ID],
-      );
-      const payment = await client.query(
-        `INSERT INTO buqfit.payment_attempts
-           (order_id, provider, provider_reference, status, amount_cents)
-         VALUES ($1::uuid, 'fake', $2, 'succeeded', 4620)
-         ON CONFLICT (order_id) DO UPDATE
-         SET status = 'succeeded', amount_cents = EXCLUDED.amount_cents
-         RETURNING id`,
-        [ONLINE_ORDER_ID, `seed:${ONLINE_ORDER_ID}`],
-      );
-      await client.query(
-        `INSERT INTO buqfit.payment_events
-           (provider, provider_event_id, payment_attempt_id, event_type)
-         VALUES ('fake', $1, $2::uuid, 'seed.succeeded')
-         ON CONFLICT (provider, provider_event_id) DO NOTHING`,
-        [`seed:${ONLINE_ORDER_ID}`, payment.rows[0].id],
-      );
-      await client.query("RELEASE SAVEPOINT online_demo_seed");
-      return true;
-    } catch (error) {
-      await client.query("ROLLBACK TO SAVEPOINT online_demo_seed");
-      await client.query("RELEASE SAVEPOINT online_demo_seed");
-      if (error?.code === "23P01") continue;
-      throw error;
-    }
-  }
-  return false;
-}
-
 async function main() {
   if (process.env.NODE_ENV === "production") {
     throw new Error("Demo calendar refresh is local-development only");
@@ -481,15 +288,12 @@ async function main() {
   });
   await client.connect();
   let shiftedByDays = 0;
-  let onlineAdded;
-  let albaAppointmentsAdded;
 
   try {
     await client.query("BEGIN");
     await client.query(
       "SELECT pg_advisory_xact_lock(hashtext('buqfit:local-demo-calendar-seeds'))",
     );
-    albaAppointmentsAdded = await addAlbaDemoAppointments(client);
     const requiredShiftDays = await getRequiredShiftDays(client);
     if (requiredShiftDays > 0) {
       const safeShiftDays = await findConflictFreeShift(
@@ -505,7 +309,6 @@ async function main() {
         shiftedByDays = safeShiftDays;
       }
     }
-    onlineAdded = await addOnlineDemoAppointment(client);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
@@ -514,13 +317,9 @@ async function main() {
     await client.end();
   }
 
-  if (shiftedByDays || onlineAdded || albaAppointmentsAdded) {
+  if (shiftedByDays) {
     const updates = [];
     if (shiftedByDays) updates.push(`fechas movidas +${shiftedByDays} días`);
-    if (onlineAdded) updates.push("sesión online de nutrición añadida");
-    if (albaAppointmentsAdded) {
-      updates.push(`${albaAppointmentsAdded} reservas demo de Alba añadidas`);
-    }
     process.stdout.write(`Calendario demo local: ${updates.join("; ")}.\n`);
   } else {
     process.stdout.write(
