@@ -74,7 +74,8 @@ INSERT INTO buqfit.services
 ('40000000-0000-4000-8000-000000000006','30000000-0000-4000-8000-000000000003','fisioterapia','Fisioterapia y valoración','Fisioterapia','Sesión individual en consulta o en línea.','individual',50,5200,ARRAY['room','home','online'],ARRAY['camilla'],NULL,NULL),
 ('40000000-0000-4000-8000-000000000007','30000000-0000-4000-8000-000000000005','podologia','Valoración podológica','Podología','Consulta individual en una sala de atención privada.','individual',45,4700,ARRAY['room'],ARRAY['camilla'],NULL,NULL),
 ('40000000-0000-4000-8000-000000000008','30000000-0000-4000-8000-000000000006','masaje-deportivo','Masaje deportivo','Masaje deportivo','Sesión de recuperación en una sala preparada.','individual',60,4900,ARRAY['room','home'],ARRAY['camilla'],NULL,NULL),
-('40000000-0000-4000-8000-000000000009','30000000-0000-4000-8000-000000000007','nutricion-online','Consulta de nutrición','Dietética y nutrición','Sesión individual en línea para revisar tus objetivos.','individual',45,4200,ARRAY['online'],ARRAY[]::text[],NULL,NULL);
+('40000000-0000-4000-8000-000000000009','30000000-0000-4000-8000-000000000007','nutricion-online','Consulta de nutrición','Dietética y nutrición','Sesión individual en línea para revisar tus objetivos.','individual',45,4200,ARRAY['online'],ARRAY[]::text[],NULL,NULL),
+('40000000-0000-4000-8000-000000000010','30000000-0000-4000-8000-000000000004','yoga-individual','Sesión individual de yoga','Yoga','Sesión personalizada de yoga en sala o en línea.','individual',60,3800,ARRAY['room','online'],ARRAY['esterillas'],NULL,NULL);
 
 UPDATE buqfit.services
 SET qualification_scope_code = CASE slug
@@ -86,6 +87,7 @@ SET qualification_scope_code = CASE slug
   WHEN 'fisioterapia' THEN 'physiotherapy'
   WHEN 'podologia' THEN 'podiatry'
   WHEN 'nutricion-online' THEN 'dietetic_care'
+  WHEN 'yoga-individual' THEN 'formative_activity'
   ELSE NULL
 END,
 qualification_required = true
@@ -416,3 +418,78 @@ VALUES ('70000000-0000-4000-8000-000000000006','fake','seed:70000000-0000-4000-8
 INSERT INTO buqfit.payment_events (provider,provider_event_id,payment_attempt_id,event_type)
 SELECT provider,provider_reference,id,'seed.succeeded' FROM buqfit.payment_attempts
 WHERE order_id='70000000-0000-4000-8000-000000000006';
+
+-- Alba is the main calendar used during local development; keep both in-person
+-- and online individual sessions visible alongside her upcoming yoga classes.
+INSERT INTO buqfit.orders
+(id,client_actor_id,professional_id,service_id,space_id,mode,seats,status,subtotal_service_cents,
+ service_commission_cents,subtotal_space_cents,space_commission_cents,total_cents)
+VALUES
+('70000000-0000-4000-8000-000000000007','10000000-0000-4000-8000-000000000001',
+ '30000000-0000-4000-8000-000000000004','40000000-0000-4000-8000-000000000010',
+ '50000000-0000-4000-8000-000000000004','room',1,'paid',3800,380,2000,240,6420),
+('70000000-0000-4000-8000-000000000008','10000000-0000-4000-8000-000000000002',
+ '30000000-0000-4000-8000-000000000004','40000000-0000-4000-8000-000000000010',
+ NULL,'online',1,'paid',3800,380,0,0,4180);
+
+WITH local_date AS (
+  SELECT (now() AT TIME ZONE 'Europe/Madrid')::date AS today
+), slots AS (
+  SELECT today + CASE WHEN EXTRACT(DOW FROM today)::int < 3
+                      THEN 3 - EXTRACT(DOW FROM today)::int
+                      ELSE 10 - EXTRACT(DOW FROM today)::int END AS room_date,
+         today + CASE WHEN EXTRACT(DOW FROM today)::int < 6
+                      THEN 6 - EXTRACT(DOW FROM today)::int
+                      ELSE 13 - EXTRACT(DOW FROM today)::int END AS online_date
+  FROM local_date
+)
+INSERT INTO buqfit.booking_occurrences
+(id,order_id,service_date,starts_at,ends_at,status,location_id,x_service_cents,z_service_commission_cents,y_space_cents,w_space_commission_cents)
+SELECT '71000000-0000-4000-8000-000000000007','70000000-0000-4000-8000-000000000007',room_date,
+       (room_date + time '12:00') AT TIME ZONE 'Europe/Madrid',
+       (room_date + time '13:00') AT TIME ZONE 'Europe/Madrid','confirmed',
+       '20000000-0000-4000-8000-000000000004',3800,380,2000,240
+FROM slots
+UNION ALL
+SELECT '71000000-0000-4000-8000-000000000008','70000000-0000-4000-8000-000000000008',online_date,
+       (online_date + time '17:00') AT TIME ZONE 'Europe/Madrid',
+       (online_date + time '18:00') AT TIME ZONE 'Europe/Madrid','confirmed',
+       '20000000-0000-4000-8000-000000000008',3800,380,0,0
+FROM slots;
+
+INSERT INTO buqfit.resource_allocations
+(resource_kind,resource_id,location_id,service_date,starts_at,ends_at,order_id,status)
+SELECT 'professional',o.professional_id,b.location_id,b.service_date,b.starts_at,b.ends_at,o.id,'confirmed'
+FROM buqfit.orders o JOIN buqfit.booking_occurrences b ON b.order_id=o.id
+WHERE o.id IN ('70000000-0000-4000-8000-000000000007','70000000-0000-4000-8000-000000000008')
+UNION ALL
+SELECT 'space',o.space_id,b.location_id,b.service_date,b.starts_at,b.ends_at,o.id,'confirmed'
+FROM buqfit.orders o JOIN buqfit.booking_occurrences b ON b.order_id=o.id
+WHERE o.id='70000000-0000-4000-8000-000000000007';
+
+INSERT INTO buqfit.order_lines (occurrence_id,line_type,description,amount_cents)
+SELECT b.id,lines.line_type,lines.description,lines.amount_cents
+FROM buqfit.booking_occurrences b CROSS JOIN LATERAL (VALUES
+ ('service','Sesión individual de yoga',b.x_service_cents),
+ ('service_commission','Comisión del servicio · ejemplo 10%',b.z_service_commission_cents),
+ ('space','Uso de Patio Move',b.y_space_cents),
+ ('space_commission','Comisión del espacio · ejemplo 12%',b.w_space_commission_cents)
+) AS lines(line_type,description,amount_cents)
+WHERE b.order_id='70000000-0000-4000-8000-000000000007'
+UNION ALL
+SELECT b.id,lines.line_type,lines.description,lines.amount_cents
+FROM buqfit.booking_occurrences b CROSS JOIN LATERAL (VALUES
+ ('service','Sesión individual de yoga en línea',b.x_service_cents),
+ ('service_commission','Comisión del servicio · ejemplo 10%',b.z_service_commission_cents),
+ ('space','Uso del espacio',b.y_space_cents),
+ ('space_commission','Comisión del espacio · ejemplo 12%',b.w_space_commission_cents)
+) AS lines(line_type,description,amount_cents)
+WHERE b.order_id='70000000-0000-4000-8000-000000000008';
+
+INSERT INTO buqfit.payment_attempts (order_id,provider,provider_reference,status,amount_cents)
+VALUES
+('70000000-0000-4000-8000-000000000007','fake','seed:70000000-0000-4000-8000-000000000007','succeeded',6420),
+('70000000-0000-4000-8000-000000000008','fake','seed:70000000-0000-4000-8000-000000000008','succeeded',4180);
+INSERT INTO buqfit.payment_events (provider,provider_event_id,payment_attempt_id,event_type)
+SELECT provider,provider_reference,id,'seed.succeeded' FROM buqfit.payment_attempts
+WHERE order_id IN ('70000000-0000-4000-8000-000000000007','70000000-0000-4000-8000-000000000008');

@@ -59,6 +59,7 @@ const copy = {
     media: "Fotos del perfil",
     avatar: "Foto principal",
     gallery: "Galería",
+    imageFile: "Archivo de imagen",
     choose: "Elegir imagen",
     upload: "Subir imagen",
     remove: "Quitar imagen",
@@ -98,6 +99,7 @@ const copy = {
     media: "Profile photos",
     avatar: "Main photo",
     gallery: "Gallery",
+    imageFile: "Image file",
     choose: "Choose image",
     upload: "Upload image",
     remove: "Remove image",
@@ -473,7 +475,7 @@ export function ProfessionalProfileEditor({
               </select>
             </div>
             <label className="bf-image-picker">
-              <span>{labels.choose}</span>
+              <span className="bf-image-picker-label">{labels.imageFile}</span>
               <input
                 ref={imageInputRef}
                 accept="image/jpeg,image/png,image/webp"
@@ -483,6 +485,7 @@ export function ProfessionalProfileEditor({
                 }
                 type="file"
               />
+              <span className="bf-image-picker-button">{labels.choose}</span>
               <small>{selectedImage?.name ?? labels.fileHint}</small>
             </label>
             <button

@@ -1,4 +1,5 @@
 import pg from "pg";
+import { addAlbaDemoAppointments } from "./lib/albaCalendarSeed.mjs";
 import {
   readLocalSupabaseStatus,
   requireLoopbackUrl,
@@ -11,12 +12,12 @@ const CLASS_SESSION_IDS = Array.from(
     `60000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
 );
 const OCCURRENCE_IDS = Array.from(
-  { length: 6 },
+  { length: 8 },
   (_, index) =>
     `71000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
 );
 const ORDER_IDS = Array.from(
-  { length: 6 },
+  { length: 8 },
   (_, index) =>
     `70000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
 );
@@ -27,7 +28,6 @@ const ONLINE_CLIENT_ID = "10000000-0000-4000-8000-000000000001";
 const ONLINE_PROFESSIONAL_ID = "30000000-0000-4000-8000-000000000007";
 const ONLINE_SERVICE_ID = "40000000-0000-4000-8000-000000000009";
 const ONLINE_LOCATION_ID = "20000000-0000-4000-8000-000000000008";
-
 function getLocalAdminUrl() {
   const status = readLocalSupabaseStatus();
   const rawUrl = status.DB_URL ?? status.DATABASE_URL;
@@ -482,12 +482,14 @@ async function main() {
   await client.connect();
   let shiftedByDays = 0;
   let onlineAdded;
+  let albaAppointmentsAdded;
 
   try {
     await client.query("BEGIN");
     await client.query(
       "SELECT pg_advisory_xact_lock(hashtext('buqfit:local-demo-calendar-seeds'))",
     );
+    albaAppointmentsAdded = await addAlbaDemoAppointments(client);
     const requiredShiftDays = await getRequiredShiftDays(client);
     if (requiredShiftDays > 0) {
       const safeShiftDays = await findConflictFreeShift(
@@ -512,10 +514,13 @@ async function main() {
     await client.end();
   }
 
-  if (shiftedByDays || onlineAdded) {
+  if (shiftedByDays || onlineAdded || albaAppointmentsAdded) {
     const updates = [];
     if (shiftedByDays) updates.push(`fechas movidas +${shiftedByDays} días`);
     if (onlineAdded) updates.push("sesión online de nutrición añadida");
+    if (albaAppointmentsAdded) {
+      updates.push(`${albaAppointmentsAdded} reservas demo de Alba añadidas`);
+    }
     process.stdout.write(`Calendario demo local: ${updates.join("; ")}.\n`);
   } else {
     process.stdout.write(

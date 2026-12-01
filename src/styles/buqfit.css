@@ -2119,7 +2119,8 @@
 }
 .bf-profile-editor .bf-form-row,
 .bf-service-editor .bf-form-row {
-  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
   gap: 14px;
 }
 .bf-profile-editor .bf-field,
@@ -2219,6 +2220,7 @@
 }
 .bf-media-editor-grid {
   display: grid;
+  align-items: stretch;
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
   gap: 14px;
 }
@@ -2304,15 +2306,19 @@
 .bf-media-upload-row {
   display: grid;
   grid-template-columns: minmax(150px, 0.8fr) minmax(220px, 1.2fr) auto;
-  align-items: end;
+  align-items: start;
   gap: 12px;
   padding: 14px;
   border: 1px dashed #cbd7c8;
   border-radius: 13px;
   background: #f8faf4;
 }
+.bf-media-upload-row > .bf-button {
+  margin-top: calc(2.5 * 0.76rem + 6px);
+}
 .bf-image-picker {
   display: grid;
+  grid-template-rows: minmax(2.5em, auto) 45px minmax(1.2em, auto);
   align-content: start;
   gap: 6px;
   min-width: 0;
@@ -2321,7 +2327,15 @@
   font-weight: 780;
   cursor: pointer;
 }
-.bf-image-picker > span {
+.bf-image-picker-label {
+  display: flex;
+  min-height: 2.5em;
+  align-items: flex-end;
+  color: #3e5f53;
+  font-size: 0.76rem;
+  font-weight: 780;
+}
+.bf-image-picker-button {
   display: flex;
   box-sizing: border-box;
   min-height: 45px;
@@ -2335,7 +2349,7 @@
     background 140ms ease,
     border-color 140ms ease;
 }
-.bf-image-picker:hover > span {
+.bf-image-picker:hover .bf-image-picker-button {
   border-color: #91a778;
   background: #f5f8ee;
 }
@@ -2348,7 +2362,7 @@
   white-space: nowrap;
   clip-path: inset(50%);
 }
-.bf-image-picker input:focus-visible + small {
+.bf-image-picker input:focus-visible + .bf-image-picker-button {
   outline: 3px solid rgb(216 239 131 / 65%);
   outline-offset: 3px;
 }
@@ -2681,13 +2695,17 @@
   .bf-gym-options {
     grid-template-columns: minmax(0, 1fr);
   }
+  .bf-media-upload-row > .bf-button {
+    margin-top: 0;
+  }
   .bf-service-pricing-row > .bf-field:first-child {
     grid-column: auto;
   }
   .bf-profile-editor .bf-field > label,
   .bf-service-editor .bf-field > label,
   .bf-profile-editor .bf-field > .bf-field-label,
-  .bf-service-editor .bf-field > .bf-field-label {
+  .bf-service-editor .bf-field > .bf-field-label,
+  .bf-image-picker-label {
     min-height: 0;
     align-items: center;
   }
