@@ -19,6 +19,24 @@ if (!existsSync(".env.local")) {
   }
 }
 
+process.stdout.write("Actualizando reservas demo del calendario local…\n");
+const calendarRefresh = spawnSync(
+  pnpmCommand,
+  ["run", "local:calendar:refresh"],
+  {
+    cwd: process.cwd(),
+    env: process.env,
+    shell: process.platform === "win32",
+    stdio: "inherit",
+  },
+);
+if (calendarRefresh.status !== 0) {
+  process.stderr.write(
+    "No se pudo preparar el calendario local. Comprueba Supabase y las migraciones.\n",
+  );
+  process.exit(calendarRefresh.status ?? 1);
+}
+
 async function isBuqFitApiAvailable() {
   const apiUrl = `http://127.0.0.1:${process.env.API_PORT ?? 3001}/api/health`;
   const response = await fetch(apiUrl, {

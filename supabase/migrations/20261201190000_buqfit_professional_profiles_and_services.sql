@@ -1,18 +1,18 @@
 ALTER TABLE buqfit.professionals
-  ADD COLUMN specialties text[] NOT NULL DEFAULT ARRAY[]::text[],
-  ADD COLUMN client_groups text[] NOT NULL DEFAULT ARRAY[]::text[],
-  ADD COLUMN intro_video_url text
-    CHECK (intro_video_url IS NULL OR intro_video_url ~ '^https://(www\\.)?(youtube\\.com|youtu\\.be|vimeo\\.com)(/|$)');
+  ADD COLUMN IF NOT EXISTS specialties text[] NOT NULL DEFAULT ARRAY[]::text[],
+  ADD COLUMN IF NOT EXISTS client_groups text[] NOT NULL DEFAULT ARRAY[]::text[],
+  ADD COLUMN IF NOT EXISTS intro_video_url text
+    CHECK (intro_video_url IS NULL OR intro_video_url ~ '^https://(www[.])?(youtube[.]com|youtu[.]be|vimeo[.]com)(/|$)');
 
 ALTER TABLE buqfit.services
-  ADD COLUMN preparation_notes text NOT NULL DEFAULT ''
+  ADD COLUMN IF NOT EXISTS preparation_notes text NOT NULL DEFAULT ''
     CHECK (char_length(preparation_notes) <= 500),
-  ADD COLUMN cancellation_notice_hours integer NOT NULL DEFAULT 24
+  ADD COLUMN IF NOT EXISTS cancellation_notice_hours integer NOT NULL DEFAULT 24
     CHECK (cancellation_notice_hours BETWEEN 0 AND 720),
-  ADD COLUMN reschedule_notice_hours integer NOT NULL DEFAULT 24
+  ADD COLUMN IF NOT EXISTS reschedule_notice_hours integer NOT NULL DEFAULT 24
     CHECK (reschedule_notice_hours BETWEEN 0 AND 720);
 
-CREATE TABLE buqfit.professional_media (
+CREATE TABLE IF NOT EXISTS buqfit.professional_media (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   professional_id uuid NOT NULL REFERENCES buqfit.professionals(id) ON DELETE CASCADE,
   media_kind text NOT NULL CHECK (media_kind IN ('avatar', 'gallery')),
@@ -22,23 +22,23 @@ CREATE TABLE buqfit.professional_media (
   position smallint NOT NULL DEFAULT 0 CHECK (position BETWEEN 0 AND 8),
   created_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX professional_media_single_avatar_idx
+CREATE UNIQUE INDEX IF NOT EXISTS professional_media_single_avatar_idx
   ON buqfit.professional_media(professional_id)
   WHERE media_kind='avatar';
-CREATE INDEX professional_media_gallery_idx
+CREATE INDEX IF NOT EXISTS professional_media_gallery_idx
   ON buqfit.professional_media(professional_id,position,created_at)
   WHERE media_kind='gallery';
 
-CREATE TABLE buqfit.professional_spaces (
+CREATE TABLE IF NOT EXISTS buqfit.professional_spaces (
   professional_id uuid NOT NULL REFERENCES buqfit.professionals(id) ON DELETE CASCADE,
   space_id uuid NOT NULL REFERENCES buqfit.spaces(id) ON DELETE CASCADE,
   declared_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (professional_id,space_id)
 );
-CREATE INDEX professional_spaces_space_idx
+CREATE INDEX IF NOT EXISTS professional_spaces_space_idx
   ON buqfit.professional_spaces(space_id,professional_id);
 
-CREATE TABLE buqfit.professional_reviews (
+CREATE TABLE IF NOT EXISTS buqfit.professional_reviews (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   professional_id uuid NOT NULL REFERENCES buqfit.professionals(id) ON DELETE CASCADE,
   booking_occurrence_id uuid NOT NULL UNIQUE
@@ -48,7 +48,7 @@ CREATE TABLE buqfit.professional_reviews (
   body text NOT NULL CHECK (char_length(body) BETWEEN 10 AND 1200),
   created_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX professional_reviews_public_idx
+CREATE INDEX IF NOT EXISTS professional_reviews_public_idx
   ON buqfit.professional_reviews(professional_id,created_at DESC);
 
 GRANT SELECT, INSERT, DELETE ON buqfit.professional_media TO buqfit_runtime;

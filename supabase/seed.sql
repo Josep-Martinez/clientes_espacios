@@ -375,3 +375,40 @@ VALUES ('70000000-0000-4000-8000-000000000005','fake','seed:70000000-0000-4000-8
 INSERT INTO buqfit.payment_events (provider,provider_event_id,payment_attempt_id,event_type)
 SELECT provider,provider_reference,id,'seed.succeeded' FROM buqfit.payment_attempts
 WHERE order_id='70000000-0000-4000-8000-000000000005';
+
+-- An online nutrition appointment exercises the remote-session calendar path.
+INSERT INTO buqfit.orders
+(id,client_actor_id,professional_id,service_id,space_id,mode,seats,status,subtotal_service_cents,
+ service_commission_cents,subtotal_space_cents,space_commission_cents,total_cents)
+VALUES ('70000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000001',
+        '30000000-0000-4000-8000-000000000007','40000000-0000-4000-8000-000000000009',
+        NULL,'online',1,'paid',4200,420,0,0,4620);
+
+INSERT INTO buqfit.booking_occurrences
+(id,order_id,service_date,starts_at,ends_at,status,location_id,x_service_cents,z_service_commission_cents,y_space_cents,w_space_commission_cents)
+VALUES ('71000000-0000-4000-8000-000000000006','70000000-0000-4000-8000-000000000006',current_date+4,
+        ((current_date+4)+time '17:00') AT TIME ZONE 'Europe/Madrid',
+        ((current_date+4)+time '17:45') AT TIME ZONE 'Europe/Madrid','confirmed',
+        '20000000-0000-4000-8000-000000000008',4200,420,0,0);
+
+INSERT INTO buqfit.resource_allocations
+(resource_kind,resource_id,location_id,service_date,starts_at,ends_at,order_id,status)
+SELECT 'professional',o.professional_id,b.location_id,b.service_date,b.starts_at,b.ends_at,o.id,'confirmed'
+FROM buqfit.orders o JOIN buqfit.booking_occurrences b ON b.order_id=o.id
+WHERE o.id='70000000-0000-4000-8000-000000000006';
+
+INSERT INTO buqfit.order_lines (occurrence_id,line_type,description,amount_cents)
+SELECT b.id,lines.line_type,lines.description,lines.amount_cents
+FROM buqfit.booking_occurrences b CROSS JOIN LATERAL (VALUES
+ ('service','Consulta de nutrición en línea',b.x_service_cents),
+ ('service_commission','Comisión del servicio · ejemplo 10%',b.z_service_commission_cents),
+ ('space','Uso del espacio',b.y_space_cents),
+ ('space_commission','Comisión del espacio · ejemplo 12%',b.w_space_commission_cents)
+) AS lines(line_type,description,amount_cents)
+WHERE b.order_id='70000000-0000-4000-8000-000000000006';
+
+INSERT INTO buqfit.payment_attempts (order_id,provider,provider_reference,status,amount_cents)
+VALUES ('70000000-0000-4000-8000-000000000006','fake','seed:70000000-0000-4000-8000-000000000006','succeeded',4620);
+INSERT INTO buqfit.payment_events (provider,provider_event_id,payment_attempt_id,event_type)
+SELECT provider,provider_reference,id,'seed.succeeded' FROM buqfit.payment_attempts
+WHERE order_id='70000000-0000-4000-8000-000000000006';

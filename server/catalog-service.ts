@@ -138,7 +138,9 @@ export async function getCatalog(
          LEFT JOIN buqfit.professional_preferences pp ON pp.professional_id=p.id
         WHERE EXISTS (SELECT 1 FROM buqfit.services available
                        WHERE available.professional_id=p.id AND buqfit.is_service_eligible(available.id))
-          AND ($1::text IS NULL OR concat_ws(' ',a.display_name,p.headline,p.bio,p.public_zone,array_to_string(p.categories,' ')) ILIKE $1)
+          AND ($1::text IS NULL OR concat_ws(' ',a.display_name,p.headline,p.bio,p.public_zone,
+                array_to_string(p.categories,' '),array_to_string(p.specialties,' '),
+                array_to_string(p.client_groups,' ')) ILIKE $1)
         ORDER BY p.rating DESC,a.display_name LIMIT 100`,
       [pattern],
     ),
@@ -152,12 +154,18 @@ export async function getCatalog(
               s.preparation_notes,s.cancellation_notice_hours,s.reschedule_notice_hours
          FROM buqfit.services s JOIN buqfit.professionals p ON p.id=s.professional_id
          JOIN buqfit.actors a ON a.id=p.actor_id
-         LEFT JOIN buqfit.professional_qualification_rules rule
-           ON rule.territory_code=s.territory_code
-          AND rule.qualification_scope_code=s.qualification_scope_code
-          AND rule.is_active
+         LEFT JOIN LATERAL (
+           SELECT profession_name
+             FROM buqfit.professional_qualification_rules
+            WHERE territory_code=s.territory_code
+              AND qualification_scope_code=s.qualification_scope_code
+              AND is_active
+            ORDER BY profession_code
+            LIMIT 1
+         ) rule ON true
         WHERE buqfit.is_service_eligible(s.id)
-          AND ($1::text IS NULL OR concat_ws(' ',s.name,s.category,s.description,a.display_name) ILIKE $1)
+          AND ($1::text IS NULL OR concat_ws(' ',s.name,s.category,s.description,a.display_name,
+                rule.profession_name) ILIKE $1)
         ORDER BY s.name LIMIT 100`,
       [pattern],
     ),

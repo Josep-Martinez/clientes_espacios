@@ -29,6 +29,7 @@ type Draft = {
   groupCapacity: number | null;
   classActivity: string;
   qualificationScopeCode: string;
+  servesMinors: boolean;
   preparationNotes: string;
   cancellationNoticeHours: number;
   rescheduleNoticeHours: number;
@@ -57,9 +58,10 @@ const copy = {
     category: "Categoría",
     description: "Descripción",
     duration: "Duración (minutos)",
-    price: "Precio por sesión",
-    priceHint: "Elige el precio que pagará el cliente por este servicio.",
-    priceCurrent: "por sesión",
+    price: "Precio",
+    priceHint: "En los servicios grupales el precio se cobra por persona.",
+    pricePerSession: "por sesión",
+    pricePerPerson: "por persona",
     format: "Formato",
     individual: "Individual",
     group: "Grupal",
@@ -74,12 +76,15 @@ const copy = {
     territory: "Territorio de aplicación",
     territoryName: "Comunitat Valenciana",
     enabling: "Cualificación habilitante",
+    servesMinors: "Este servicio implica contacto habitual con menores",
+    servesMinorsHint:
+      "Márcalo solo si corresponde. La reserva seguirá oculta hasta revisar de forma privada la comprobación legal aplicable.",
     preparation: "Qué traer o preparar",
     preparationHint: "Este texto se mostrará antes de reservar.",
     cancellation: "Antelación mínima para cancelar (horas)",
-    reschedule: "Antelación mínima para solicitar un cambio (horas)",
+    reschedule: "Plazo orientativo para cambios (horas)",
     policyHint:
-      "El plazo de cancelación se aplica a nuevas reservas. Los pagos aún son simulados.",
+      "El plazo de cancelación se fija para nuevas reservas. BuqFit aún no permite tramitar reprogramaciones desde una reserva; el plazo de cambios queda guardado como referencia.",
     empty:
       "Todavía no tienes servicios. Añade el primero para que puedan reservarte.",
     saved: "Servicio actualizado.",
@@ -101,9 +106,10 @@ const copy = {
     category: "Category",
     description: "Description",
     duration: "Duration (minutes)",
-    price: "Price per session",
-    priceHint: "Choose the price clients will pay for this service.",
-    priceCurrent: "per session",
+    price: "Price",
+    priceHint: "For group services, the price is charged per person.",
+    pricePerSession: "per session",
+    pricePerPerson: "per person",
     format: "Format",
     individual: "One-to-one",
     group: "Group",
@@ -118,12 +124,15 @@ const copy = {
     territory: "Applicable territory",
     territoryName: "Valencian Community",
     enabling: "Enabling qualification",
+    servesMinors: "This service involves regular contact with minors",
+    servesMinorsHint:
+      "Select this only when applicable. The service stays hidden until the required legal check is privately reviewed.",
     preparation: "What to bring or prepare",
     preparationHint: "Clients will see this before booking.",
     cancellation: "Minimum cancellation notice (hours)",
-    reschedule: "Minimum notice to request a change (hours)",
+    reschedule: "Suggested notice for changes (hours)",
     policyHint:
-      "The cancellation window applies to new bookings. Payments are still simulated.",
+      "The cancellation window is fixed for new bookings. BuqFit does not yet support rescheduling from a booking; the change notice is stored for reference.",
     empty: "You have no services yet. Add one so clients can book you.",
     saved: "Service updated.",
     created: "Service published.",
@@ -157,6 +166,7 @@ function toDraft(
     groupCapacity: service.groupCapacity,
     classActivity: service.classActivity ?? "",
     qualificationScopeCode: service.qualificationScopeCode,
+    servesMinors: service.servesMinors,
     preparationNotes: service.preparationNotes,
     cancellationNoticeHours: service.cancellationNoticeHours,
     rescheduleNoticeHours: service.rescheduleNoticeHours,
@@ -177,6 +187,7 @@ function emptyDraft(scopeCode: string): Draft {
     groupCapacity: null,
     classActivity: "",
     qualificationScopeCode: scopeCode,
+    servesMinors: false,
     preparationNotes: "",
     cancellationNoticeHours: 24,
     rescheduleNoticeHours: 24,
@@ -188,6 +199,40 @@ function priceLabel(priceCents: number, language: Locale): string {
     style: "currency",
     currency: "EUR",
   }).format(priceCents / 100);
+}
+
+function qualificationScopeLabel(code: string, language: Locale): string {
+  const labels: Record<string, [string, string]> = {
+    physical_preparation: [
+      "Preparación física / entrenamiento personal",
+      "Physical preparation / personal training",
+    ],
+    basic_conditioning: [
+      "Acondicionamiento físico básico",
+      "Basic physical conditioning",
+    ],
+    fitness_group_music: [
+      "Fitness grupal con soporte musical",
+      "Group fitness with music",
+    ],
+    fitness_aquatic: ["Fitness acuático", "Aquatic fitness"],
+    fitness_gym_floor: [
+      "Sala de entrenamiento polivalente",
+      "Multi-purpose training floor",
+    ],
+    formative_activity: ["Actividad formativa", "Instructional activity"],
+  };
+  const pair = labels[code];
+  return pair ? pair[language === "es" ? 0 : 1] : code;
+}
+
+function professionLabel(value: string, language: Locale): string {
+  if (language === "es") return value;
+  const labels: Record<string, string> = {
+    "Preparador/a físico/a": "Physical trainer",
+    "Monitor/a deportivo/a": "Sports instructor",
+  };
+  return labels[value] ?? value;
 }
 
 export function ProfessionalServicesPanel({
@@ -282,6 +327,7 @@ export function ProfessionalServicesPanel({
       classActivity:
         draft.format === "group" ? draft.classActivity.trim() || null : null,
       qualificationScopeCode: draft.qualificationScopeCode,
+      servesMinors: draft.servesMinors,
       preparationNotes: draft.preparationNotes,
       cancellationNoticeHours: draft.cancellationNoticeHours,
       rescheduleNoticeHours: draft.rescheduleNoticeHours,
@@ -369,12 +415,26 @@ export function ProfessionalServicesPanel({
                 <span>
                   {service.category} · {service.durationMinutes} min
                 </span>
-                <small>{service.qualificationProfessionName}</small>
+                <small>
+                  {professionLabel(
+                    service.qualificationProfessionName,
+                    language,
+                  )}{" "}
+                  ·{" "}
+                  {qualificationScopeLabel(
+                    service.qualificationScopeCode,
+                    language,
+                  )}
+                </small>
                 {service.description && <p>{service.description}</p>}
               </div>
               <div className="bf-managed-service-price">
                 <strong>{priceLabel(service.priceCents, language)}</strong>
-                <small>{labels.priceCurrent}</small>
+                <small>
+                  {service.format === "group"
+                    ? labels.pricePerPerson
+                    : labels.pricePerSession}
+                </small>
               </div>
               <button
                 className="bf-button bf-button-outline bf-small"
@@ -458,7 +518,11 @@ export function ProfessionalServicesPanel({
           </div>
           <div className="bf-form-row bf-service-pricing-row">
             <div className="bf-field">
-              <label htmlFor="bf-service-price">{labels.price}</label>
+              <label htmlFor="bf-service-price">
+                {draft.format === "group"
+                  ? `${labels.price} · ${labels.pricePerPerson}`
+                  : `${labels.price} · ${labels.pricePerSession}`}
+              </label>
               <div className="bf-currency-input">
                 <input
                   id="bf-service-price"
@@ -560,6 +624,19 @@ export function ProfessionalServicesPanel({
               ))}
             </div>
           </fieldset>
+          <label className="bf-check-row bf-service-minors-check">
+            <input
+              checked={draft.servesMinors}
+              onChange={(event) =>
+                patchDraft({ servesMinors: event.currentTarget.checked })
+              }
+              type="checkbox"
+            />
+            <span>
+              <strong>{labels.servesMinors}</strong>
+              <small>{labels.servesMinorsHint}</small>
+            </span>
+          </label>
           <div className="bf-form-row">
             <div className="bf-field">
               <label htmlFor="bf-service-equipment">{labels.equipment}</label>
@@ -590,7 +667,11 @@ export function ProfessionalServicesPanel({
                     key={`${option.territoryCode}:${option.qualificationScopeCode}`}
                     value={option.qualificationScopeCode}
                   >
-                    {option.professionName}
+                    {professionLabel(option.professionName, language)} ·{" "}
+                    {qualificationScopeLabel(
+                      option.qualificationScopeCode,
+                      language,
+                    )}
                   </option>
                 ))}
               </select>

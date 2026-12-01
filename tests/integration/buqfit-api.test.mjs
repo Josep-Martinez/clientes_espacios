@@ -1259,6 +1259,8 @@ test(
             requiredEquipment: personalService.requiredEquipment,
             groupCapacity: personalService.groupCapacity,
             classActivity: personalService.classActivity,
+            qualificationScopeCode: personalService.qualificationScopeCode,
+            servesMinors: personalService.servesMinors,
             preparationNotes: "Trae ropa cómoda y una botella de agua.",
             cancellationNoticeHours: 720,
             rescheduleNoticeHours: 24,
@@ -1268,7 +1270,13 @@ test(
         assert.equal(savedService.json().data.priceCents, 8900);
         const editableService = Object.fromEntries(
           Object.entries(savedService.json().data).filter(
-            ([key]) => !["id", "slug"].includes(key),
+            ([key]) =>
+              ![
+                "id",
+                "slug",
+                "qualificationProfessionName",
+                "territoryCode",
+              ].includes(key),
           ),
         );
         const invalidPrice = await appRequest(
@@ -1302,6 +1310,7 @@ test(
             groupCapacity: null,
             classActivity: null,
             qualificationScopeCode: "physical_preparation",
+            servesMinors: false,
             preparationNotes: "Ten a mano una silla estable.",
             cancellationNoticeHours: 24,
             rescheduleNoticeHours: 24,

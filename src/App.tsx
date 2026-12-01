@@ -106,10 +106,23 @@ function formatTime(value: string | number): string {
 }
 
 function money(cents: number): string {
-  return (cents / 100).toLocaleString("es-ES", {
+  const english = document.documentElement.lang.toLowerCase().startsWith("en");
+  return (cents / 100).toLocaleString(english ? "en-GB" : "es-ES", {
     style: "currency",
     currency: "EUR",
   });
+}
+
+function serviceModeLabel(value: string): string {
+  const english = document.documentElement.lang.toLowerCase().startsWith("en");
+  const labels: Record<string, [string, string]> = {
+    room: ["Sala", "Studio"],
+    gym: ["Gimnasio", "Gym"],
+    home: ["A domicilio", "At home"],
+    online: ["En línea", "Online"],
+  };
+  const pair = labels[value];
+  return pair ? pair[english ? 1 : 0] : value;
 }
 
 function professionalTagLabel(value: string): string {
@@ -135,6 +148,42 @@ function professionalTagLabel(value: string): string {
   };
   const pair = labels[value];
   return pair ? pair[english ? 1 : 0] : value;
+}
+
+function qualificationScopeLabel(value: string): string {
+  const english = document.documentElement.lang.toLowerCase().startsWith("en");
+  const labels: Record<string, [string, string]> = {
+    physical_preparation: [
+      "Preparación física / entrenamiento personal",
+      "Physical preparation / personal training",
+    ],
+    basic_conditioning: [
+      "Acondicionamiento físico básico",
+      "Basic physical conditioning",
+    ],
+    fitness_group_music: [
+      "Fitness grupal con soporte musical",
+      "Group fitness with music",
+    ],
+    fitness_aquatic: ["Fitness acuático", "Aquatic fitness"],
+    fitness_gym_floor: [
+      "Sala de entrenamiento polivalente",
+      "Multi-purpose training floor",
+    ],
+    formative_activity: ["Actividad formativa", "Instructional activity"],
+  };
+  const pair = labels[value];
+  return pair ? pair[english ? 1 : 0] : value;
+}
+
+function qualificationProfessionLabel(value: string): string {
+  if (!document.documentElement.lang.toLowerCase().startsWith("en"))
+    return value;
+  const labels: Record<string, string> = {
+    "Preparador/a físico/a": "Physical trainer",
+    "Monitor/a deportivo/a": "Sports instructor",
+  };
+  return labels[value] ?? value;
 }
 
 function initials(name: string | null | undefined): string {
@@ -1518,12 +1567,38 @@ function ExplorePage({
                     </div>
                     <h3>{item.name}</h3>
                     <p>{item.description}</p>
+                    <div className="bf-service-delivery">
+                      <span>
+                        {item.format === "individual"
+                          ? document.documentElement.lang.startsWith("en")
+                            ? "One-to-one session"
+                            : "Sesión individual"
+                          : document.documentElement.lang.startsWith("en")
+                            ? `Group session · up to ${item.groupCapacity ?? "—"}`
+                            : `Sesión grupal · hasta ${item.groupCapacity ?? "—"}`}
+                      </span>
+                      <span>
+                        {item.modalities.map(serviceModeLabel).join(" · ")}
+                      </span>
+                    </div>
+                    {item.requiredEquipment.length > 0 && (
+                      <p className="bf-service-equipment-note">
+                        <strong>
+                          {document.documentElement.lang.startsWith("en")
+                            ? "Required equipment: "
+                            : "Material necesario: "}
+                        </strong>
+                        {item.requiredEquipment.join(" · ")}
+                      </p>
+                    )}
                     {professional && (
                       <div className="bf-public-profile-facts">
                         <span>
                           {professional.yearsExperience === null
-                            ? ""
-                            : `${professional.yearsExperience} años de experiencia`}
+                            ? null
+                            : document.documentElement.lang.startsWith("en")
+                              ? `${professional.yearsExperience} years of experience`
+                              : `${professional.yearsExperience} años de experiencia`}
                         </span>
                         <span>
                           {professional.languages
@@ -1532,6 +1607,11 @@ function ExplorePage({
                                 LANGUAGE_LABELS[language] ?? language,
                             )
                             .join(" · ")}
+                        </span>
+                        <span>
+                          {document.documentElement.lang.startsWith("en")
+                            ? `Area: ${professional.publicZone}`
+                            : `Zona: ${professional.publicZone}`}
                         </span>
                         {professional.trainingApproach && (
                           <p>{professional.trainingApproach}</p>
@@ -1604,8 +1684,8 @@ function ExplorePage({
                         <div className="bf-public-credential-group">
                           <strong>
                             {document.documentElement.lang.startsWith("en")
-                              ? `Profession for this service: ${item.qualificationProfessionName}`
-                              : `Profesión aplicable a este servicio: ${item.qualificationProfessionName}`}
+                              ? `Profession for this service: ${qualificationProfessionLabel(item.qualificationProfessionName)} · ${qualificationScopeLabel(item.qualificationScopeCode)}`
+                              : `Profesión aplicable a este servicio: ${qualificationProfessionLabel(item.qualificationProfessionName)} · ${qualificationScopeLabel(item.qualificationScopeCode)}`}
                           </strong>
                           {enablingCredentials.map(
                             (credential, credentialIndex) => (
@@ -1689,8 +1769,8 @@ function ExplorePage({
                     )}
                     <p className="bf-service-policy">
                       {document.documentElement.lang.startsWith("en")
-                        ? `Cancel ${item.cancellationNoticeHours} h before · Request changes ${item.rescheduleNoticeHours} h before`
-                        : `Cancela con ${item.cancellationNoticeHours} h · Solicita cambios con ${item.rescheduleNoticeHours} h`}
+                        ? `Cancellation notice: ${item.cancellationNoticeHours} h`
+                        : `Antelación para cancelar: ${item.cancellationNoticeHours} h`}
                     </p>
                     {professional?.reviews[0] && (
                       <blockquote className="bf-service-review">
@@ -1704,8 +1784,8 @@ function ExplorePage({
                       </span>
                       <strong>
                         {document.documentElement.lang.startsWith("en")
-                          ? `Price ${money(item.priceCents)} per session`
-                          : `${money(item.priceCents)} por sesión`}
+                          ? `${money(item.priceCents)} ${item.format === "group" ? "per person" : "per session"}`
+                          : `${money(item.priceCents)} ${item.format === "group" ? "por persona" : "por sesión"}`}
                       </strong>
                     </div>
                     <button
@@ -1717,7 +1797,10 @@ function ExplorePage({
                       }}
                       type="button"
                     >
-                      Elegir este servicio <span aria-hidden="true">→</span>
+                      {document.documentElement.lang.startsWith("en")
+                        ? "Choose this service"
+                        : "Elegir este servicio"}{" "}
+                      <span aria-hidden="true">→</span>
                     </button>
                   </div>
                 </article>

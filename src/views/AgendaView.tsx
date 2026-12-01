@@ -60,6 +60,9 @@ export function AgendaView({
   onRefresh,
   onFeedback,
 }: AgendaViewProps) {
+  const english =
+    typeof document !== "undefined" &&
+    document.documentElement.lang.toLowerCase().startsWith("en");
   const today = toLocalDateKey(new Date());
   const [selectedDate, setSelectedDate] = useState(today);
   const [viewMode, setViewMode] = useState<CalendarViewMode>("month");
@@ -256,8 +259,9 @@ export function AgendaView({
       });
       onFeedback({
         kind: "success",
-        message:
-          "Gracias. Tu reseña se ha publicado con la reserva verificada.",
+        message: english
+          ? "Thanks. Your review was published for the verified booking."
+          : "Gracias. Tu reseña se ha publicado con la reserva verificada.",
       });
       setReviewingOccurrenceId(null);
       setReviewBody("");
@@ -268,7 +272,9 @@ export function AgendaView({
         message:
           error instanceof Error
             ? error.message
-            : "No se pudo publicar la reseña.",
+            : english
+              ? "Could not publish the review."
+              : "No se pudo publicar la reseña.",
       });
     } finally {
       setBusyId(null);
@@ -601,7 +607,9 @@ export function AgendaView({
                 )}
                 {isClientOwner && selectedEvent.hasReview && (
                   <p className="bf-inline-notice" role="status">
-                    Ya has valorado esta sesión.
+                    {english
+                      ? "You have reviewed this session."
+                      : "Ya has valorado esta sesión."}
                   </p>
                 )}
                 {isClientOwner && selectedEvent.canReview && (
@@ -614,7 +622,7 @@ export function AgendaView({
                     }}
                     type="button"
                   >
-                    Escribir reseña
+                    {english ? "Write a review" : "Escribir reseña"}
                   </button>
                 )}
                 {canSendRequest &&
@@ -667,7 +675,7 @@ export function AgendaView({
                   <label
                     htmlFor={`bf-review-rating-${selectedEvent.occurrenceId}`}
                   >
-                    Puntuación
+                    {english ? "Rating" : "Puntuación"}
                   </label>
                   <select
                     id={`bf-review-rating-${selectedEvent.occurrenceId}`}
@@ -678,14 +686,21 @@ export function AgendaView({
                   >
                     {[5, 4, 3, 2, 1].map((rating) => (
                       <option key={rating} value={rating}>
-                        {rating} {rating === 1 ? "estrella" : "estrellas"}
+                        {rating}{" "}
+                        {english
+                          ? "stars"
+                          : rating === 1
+                            ? "estrella"
+                            : "estrellas"}
                       </option>
                     ))}
                   </select>
                   <label
                     htmlFor={`bf-review-body-${selectedEvent.occurrenceId}`}
                   >
-                    Cuéntale a otras personas cómo fue la sesión
+                    {english
+                      ? "Tell others what the session was like"
+                      : "Cuéntale a otras personas cómo fue la sesión"}
                   </label>
                   <textarea
                     id={`bf-review-body-${selectedEvent.occurrenceId}`}
@@ -694,14 +709,19 @@ export function AgendaView({
                     onChange={(event) =>
                       setReviewBody(event.currentTarget.value)
                     }
-                    placeholder="Comparte una opinión útil y respetuosa…"
+                    placeholder={
+                      english
+                        ? "Share a helpful and respectful review…"
+                        : "Comparte una opinión útil y respetuosa…"
+                    }
                     required
                     value={reviewBody}
                   />
                   <div className="bf-request-actions">
                     <small>
-                      Se mostrará como “Cliente verificado”, sin publicar tu
-                      nombre.
+                      {english
+                        ? "It will appear as “Verified client”; your name will stay private."
+                        : "Se mostrará como “Cliente verificado”, sin publicar tu nombre."}
                     </small>
                     <button
                       className="bf-button bf-button-primary bf-small"
@@ -712,15 +732,19 @@ export function AgendaView({
                       type="submit"
                     >
                       {busyId === selectedEvent.occurrenceId
-                        ? "Publicando…"
-                        : "Publicar reseña"}
+                        ? english
+                          ? "Publishing…"
+                          : "Publicando…"
+                        : english
+                          ? "Publish review"
+                          : "Publicar reseña"}
                     </button>
                     <button
                       className="bf-link-button"
                       onClick={() => setReviewingOccurrenceId(null)}
                       type="button"
                     >
-                      Cancelar
+                      {english ? "Cancel" : "Cancelar"}
                     </button>
                   </div>
                 </form>

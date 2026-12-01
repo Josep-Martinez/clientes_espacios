@@ -51,6 +51,7 @@ type ServiceRow = Pick<
   | "service_format"
   | "duration_minutes"
   | "price_cents"
+  | "cancellation_notice_hours"
   | "modalities"
   | "required_equipment"
 >;
@@ -484,7 +485,7 @@ export async function createCheckout(input: {
     const serviceResult = await client.query<
       ServiceRow & { is_eligible: boolean }
     >(
-      `SELECT s.id,s.professional_id,s.name,s.service_format,s.duration_minutes,s.price_cents,s.modalities,s.required_equipment,
+      `SELECT s.id,s.professional_id,s.name,s.service_format,s.duration_minutes,s.price_cents,s.cancellation_notice_hours,s.modalities,s.required_equipment,
               buqfit.is_service_eligible(s.id) AS is_eligible
          FROM buqfit.services s WHERE s.id=$1`,
       [input.body.serviceId],
@@ -883,8 +884,8 @@ export async function createCheckout(input: {
       const fee = feeRows[index];
       await client.query(
         `INSERT INTO buqfit.booking_occurrences(id,order_id,class_session_id,service_date,starts_at,ends_at,status,location_id,
-            x_service_cents,z_service_commission_cents,y_space_cents,w_space_commission_cents)
-         VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11)`,
+            x_service_cents,z_service_commission_cents,y_space_cents,w_space_commission_cents,cancellation_notice_hours)
+         VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9,$10,$11,$12)`,
         [
           occurrenceId,
           orderId,
@@ -897,6 +898,7 @@ export async function createCheckout(input: {
           fee.Z,
           fee.Y,
           fee.W,
+          service.cancellation_notice_hours,
         ],
       );
       const lines = moneyLines(occurrenceId, fee);
@@ -1315,9 +1317,8 @@ export async function cancelOccurrence(input: {
       cancellation_notice_hours: number;
     }>(
       `SELECT b.id,b.order_id,o.client_actor_id,b.status,b.service_date,b.starts_at,b.ends_at,b.class_session_id,
-              s.cancellation_notice_hours
+              b.cancellation_notice_hours
          FROM buqfit.booking_occurrences b JOIN buqfit.orders o ON o.id=b.order_id
-         JOIN buqfit.services s ON s.id=o.service_id
         WHERE b.id=$1 AND o.client_actor_id=$2 FOR UPDATE OF b,o`,
       [input.occurrenceId, input.actor.actorId],
     );

@@ -129,6 +129,7 @@ export type Database = {
       };
       booking_occurrences: {
         Row: {
+          cancellation_notice_hours: number;
           class_session_id: string | null;
           ends_at: string;
           id: string;
@@ -144,6 +145,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          cancellation_notice_hours?: number;
           class_session_id?: string | null;
           ends_at: string;
           id?: string;
@@ -158,6 +160,7 @@ export type Database = {
           z_service_commission_cents: number;
         };
         Update: {
+          cancellation_notice_hours?: number;
           class_session_id?: string | null;
           ends_at?: string;
           id?: string;

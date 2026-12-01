@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   buqfitApi,
   type ProfessionalProfileData,
@@ -155,6 +155,7 @@ export function ProfessionalProfileEditor({
   const [mediaBusy, setMediaBusy] = useState(false);
   const [spacesBusy, setSpacesBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
   const selectedSpaceIds = useMemo(
     () =>
       new Set(
@@ -265,6 +266,7 @@ export function ProfessionalProfileEditor({
         selectedImage,
       );
       setSelectedImage(null);
+      if (imageInputRef.current) imageInputRef.current.value = "";
       await loadProfile();
       await onCatalogRefresh();
       onFeedback({ kind: "success", message: labels.uploaded });
@@ -473,6 +475,7 @@ export function ProfessionalProfileEditor({
             <label className="bf-image-picker">
               <span>{labels.choose}</span>
               <input
+                ref={imageInputRef}
                 accept="image/jpeg,image/png,image/webp"
                 aria-label={labels.choose}
                 onChange={(event) =>

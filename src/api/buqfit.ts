@@ -99,6 +99,7 @@ export interface ProfessionalService {
   qualificationScopeCode: string;
   qualificationProfessionName: string;
   territoryCode: string;
+  servesMinors: boolean;
   preparationNotes: string;
   cancellationNoticeHours: number;
   rescheduleNoticeHours: number;
@@ -135,6 +136,7 @@ export interface Service {
   qualificationScopeCode: string;
   qualificationProfessionName: string;
   territoryCode: string;
+  servesMinors: boolean;
   preparationNotes: string;
   cancellationNoticeHours: number;
   rescheduleNoticeHours: number;

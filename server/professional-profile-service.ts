@@ -33,6 +33,7 @@ type ServiceInput = {
   groupCapacity: number | null;
   classActivity: string | null;
   qualificationScopeCode: string;
+  servesMinors: boolean;
   preparationNotes: string;
   cancellationNoticeHours: number;
   rescheduleNoticeHours: number;
@@ -321,6 +322,7 @@ function normalizeService(input: ServiceInput): ServiceInput {
     (classActivity !== null && classActivity.length > 120) ||
     input.qualificationScopeCode.trim().length < 2 ||
     input.qualificationScopeCode.length > 100 ||
+    typeof input.servesMinors !== "boolean" ||
     !Number.isInteger(input.cancellationNoticeHours) ||
     input.cancellationNoticeHours < 0 ||
     input.cancellationNoticeHours > 720 ||
@@ -364,10 +366,28 @@ function serviceData(row: Record<string, unknown>): Record<string, unknown> {
     qualificationProfessionName:
       row.qualification_profession_name ?? row.qualification_scope_code,
     territoryCode: row.territory_code ?? "ES-VC",
+    servesMinors: row.serves_minors,
     preparationNotes: row.preparation_notes,
     cancellationNoticeHours: row.cancellation_notice_hours,
     rescheduleNoticeHours: row.reschedule_notice_hours,
   };
+}
+
+async function serviceDataWithProfession(
+  pool: Pool,
+  row: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const profession = await pool.query<{ profession_name: string }>(
+    `SELECT profession_name
+       FROM buqfit.professional_qualification_rules
+      WHERE territory_code=$1 AND qualification_scope_code=$2 AND is_active
+      ORDER BY profession_code LIMIT 1`,
+    [row.territory_code ?? "ES-VC", row.qualification_scope_code],
+  );
+  return serviceData({
+    ...row,
+    qualification_profession_name: profession.rows[0]?.profession_name,
+  });
 }
 
 export async function getProfessionalServiceOptions(
@@ -401,12 +421,18 @@ export async function getProfessionalServices(
   const result = await pool.query(
     `SELECT s.id,s.slug,s.name,s.category,s.description,s.service_format,s.duration_minutes,s.price_cents,
             s.modalities,s.required_equipment,s.group_capacity,s.class_activity,s.qualification_scope_code,
-            s.territory_code,r.profession_name AS qualification_profession_name,
+            s.territory_code,s.serves_minors,r.profession_name AS qualification_profession_name,
             s.preparation_notes,s.cancellation_notice_hours,s.reschedule_notice_hours
        FROM buqfit.services s
-       LEFT JOIN buqfit.professional_qualification_rules r
-         ON r.territory_code=s.territory_code AND r.qualification_scope_code=s.qualification_scope_code
-        AND r.is_active
+       LEFT JOIN LATERAL (
+         SELECT profession_name
+           FROM buqfit.professional_qualification_rules
+          WHERE territory_code=s.territory_code
+            AND qualification_scope_code=s.qualification_scope_code
+            AND is_active
+          ORDER BY profession_code
+          LIMIT 1
+       ) r ON true
       WHERE s.professional_id=$1 ORDER BY s.name`,
     [professionalId],
   );
@@ -456,9 +482,9 @@ export async function createProfessionalService(
        modalities,required_equipment,group_capacity,class_activity,qualification_scope_code,
        qualification_required,territory_code,serves_minors,preparation_notes,
        cancellation_notice_hours,reschedule_notice_hours
-     ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::text[],$10::text[],$11,$12,$13,true,'ES-VC',false,$14,$15,$16)
+     ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::text[],$10::text[],$11,$12,$13,true,'ES-VC',$14,$15,$16,$17)
      RETURNING id,slug,name,category,description,service_format,duration_minutes,price_cents,
-       modalities,required_equipment,group_capacity,class_activity,qualification_scope_code,
+       modalities,required_equipment,group_capacity,class_activity,qualification_scope_code,territory_code,serves_minors,
        preparation_notes,cancellation_notice_hours,reschedule_notice_hours`,
     [
       professionalId,
@@ -474,12 +500,13 @@ export async function createProfessionalService(
       input.groupCapacity,
       input.classActivity,
       input.qualificationScopeCode,
+      input.servesMinors,
       input.preparationNotes,
       input.cancellationNoticeHours,
       input.rescheduleNoticeHours,
     ],
   );
-  return serviceData(result.rows[0]);
+  return serviceDataWithProfession(pool, result.rows[0]);
 }
 
 export async function updateProfessionalService(
@@ -495,10 +522,10 @@ export async function updateProfessionalService(
     `UPDATE buqfit.services SET name=$3,category=$4,description=$5,service_format=$6,
        duration_minutes=$7,price_cents=$8,modalities=$9::text[],required_equipment=$10::text[],
        group_capacity=$11,class_activity=$12,qualification_scope_code=$13,
-       preparation_notes=$14,cancellation_notice_hours=$15,reschedule_notice_hours=$16
+       serves_minors=$14,preparation_notes=$15,cancellation_notice_hours=$16,reschedule_notice_hours=$17
      WHERE id=$1 AND professional_id=$2
      RETURNING id,slug,name,category,description,service_format,duration_minutes,price_cents,
-       modalities,required_equipment,group_capacity,class_activity,qualification_scope_code,
+       modalities,required_equipment,group_capacity,class_activity,qualification_scope_code,territory_code,serves_minors,
        preparation_notes,cancellation_notice_hours,reschedule_notice_hours`,
     [
       serviceId,
@@ -514,6 +541,7 @@ export async function updateProfessionalService(
       input.groupCapacity,
       input.classActivity,
       input.qualificationScopeCode,
+      input.servesMinors,
       input.preparationNotes,
       input.cancellationNoticeHours,
       input.rescheduleNoticeHours,
@@ -521,7 +549,7 @@ export async function updateProfessionalService(
   );
   if (!result.rowCount)
     throw new ApiError(404, "Servicio no encontrado.", "service_not_found");
-  return serviceData(result.rows[0]);
+  return serviceDataWithProfession(pool, result.rows[0]);
 }
 
 function detectImageType(bytes: Buffer): string | null {
@@ -642,9 +670,7 @@ export async function getPublicProfessionalMedia(
   }>(
     `SELECT m.content,m.content_type,m.file_name
        FROM buqfit.professional_media m
-       JOIN buqfit.professionals p ON p.id=m.professional_id
-       JOIN buqfit.services s ON s.professional_id=p.id
-      WHERE m.id=$1 AND buqfit.is_service_eligible(s.id) LIMIT 1`,
+      WHERE m.id=$1`,
     [mediaId],
   );
   if (!result.rowCount)

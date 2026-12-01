@@ -85,6 +85,8 @@ pnpm db:stop
 
 La próxima vez, vuelve a ejecutar `pnpm local:start` y `pnpm dev`. No hace falta reinstalar dependencias, volver a ejecutar `db reset` ni regenerar `.env.local` en el uso diario.
 
+Al ejecutar `pnpm dev`, BuqFit refresca las fechas de sus reservas demo cuando ya han pasado y asegura una consulta online de nutrición para probar esa modalidad. Solo modifica los registros semilla identificados por el proyecto; no reinicia la base ni altera reservas creadas desde la aplicación. También puedes ejecutar `pnpm local:calendar:refresh` para refrescar el calendario sin arrancar la web.
+
 ## Abrir la base de datos local
 
 La aplicación usa PostgreSQL local en `127.0.0.1:55432`. Puedes conectarte con un cliente gráfico PostgreSQL como DBeaver, pgAdmin, TablePlus o similar usando estos datos:
