@@ -20,7 +20,7 @@ const status = spawnSync(
 
 if (status.status !== 0) {
   process.stderr.write(
-    "Supabase local no responde. Inicia BookFit local y aplica las migraciones antes de configurar el entorno.\n",
+    "Supabase local no responde. Inicia BuqFit local y aplica las migraciones antes de configurar el entorno.\n",
   );
   process.exit(status.status ?? 1);
 }
@@ -51,13 +51,13 @@ try {
   await client.connect();
   const { rows } = await client.query(
     "SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L', $1::text, $2::text) AS command",
-    ["bookfit_runtime", password],
+    ["buqfit_runtime", password],
   );
   await client.query(rows[0].command);
 } catch (error) {
   const detail = error instanceof Error ? ` ${error.message}` : "";
   process.stderr.write(
-    `No se pudo configurar la credencial de ejecución bookfit_runtime.${detail} Comprueba que la migración ya se aplicó.\n`,
+    `No se pudo configurar la credencial de ejecución buqfit_runtime.${detail} Comprueba que la migración ya se aplicó.\n`,
   );
   process.exitCode = 1;
 } finally {
@@ -67,7 +67,7 @@ try {
 if (process.exitCode) process.exit();
 
 const runtimeUrl = new URL(migrationUrl);
-runtimeUrl.username = "bookfit_runtime";
+runtimeUrl.username = "buqfit_runtime";
 runtimeUrl.password = password;
 const localEnv = [
   "# Generated locally. Do not commit or copy these credentials to VITE_* variables.",
@@ -75,8 +75,8 @@ const localEnv = [
   "NODE_ENV=development",
   "API_HOST=127.0.0.1",
   "API_PORT=3001",
-  "BOOKFIT_DEV_PROFILES=true",
-  "BOOKFIT_PAYMENT_MODE=fake",
+  "BUQFIT_DEV_PROFILES=true",
+  "BUQFIT_PAYMENT_MODE=fake",
   "SESSION_TTL_HOURS=168",
   "",
 ].join("\n");
@@ -84,5 +84,5 @@ const target = resolve(process.cwd(), ".env.local");
 await writeFile(target, localEnv, { mode: 0o600 });
 await chmod(target, 0o600);
 process.stdout.write(
-  "Entorno local escrito en .env.local; la API usará bookfit_runtime.\n",
+  "Entorno local escrito en .env.local; la API usará buqfit_runtime.\n",
 );

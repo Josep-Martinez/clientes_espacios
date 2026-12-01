@@ -1,4 +1,6 @@
-# BookFit funcional · primera iteración
+# BuqFit funcional · primera iteración
+
+La siguiente ampliación geográfica está documentada en el [plan de geolocalización y desplazamientos](PLAN_GEOLOCALIZACION_Y_DESPLAZAMIENTOS.md). La primera iteración conserva ubicaciones y tiempos de viaje sintéticos; esa lógica no debe utilizarse como disponibilidad real.
 
 ## 1. Entrega y arquitectura
 

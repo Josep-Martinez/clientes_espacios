@@ -4,14 +4,19 @@ import type { ServerConfig } from "./config.ts";
 const { Pool } = pg;
 
 export function createPool(config: ServerConfig): pg.Pool {
-  return new Pool({
+  const pool = new Pool({
     connectionString: config.databaseUrl,
     max: 8,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 4_000,
     statement_timeout: 5_000,
-    application_name: "bookfit-local-api",
+    application_name: "buqfit-local-api",
   });
+  pool.on("error", (error) => {
+    const code = (error as Error & { code?: string }).code ?? "unknown";
+    console.error("BuqFit DB pool error:", code);
+  });
+  return pool;
 }
 
 export async function inTransaction<T>(

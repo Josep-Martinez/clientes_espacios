@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 
-const databaseUrl = process.env.BOOKFIT_TEST_DATABASE_URL ?? null;
+const databaseUrl = process.env.BUQFIT_TEST_DATABASE_URL ?? null;
 if (!databaseUrl)
   throw new Error(
-    "BOOKFIT_TEST_DATABASE_URL no está definida. Ejecuta `pnpm test:integration` para preparar una base local desechable.",
+    "BUQFIT_TEST_DATABASE_URL no está definida. Ejecuta `pnpm test:integration` para preparar una base local desechable.",
   );
 const parsedTestUrl = new URL(databaseUrl);
 const testHost = parsedTestUrl.hostname.replace(/^\[|\]$/g, "");
@@ -22,8 +22,10 @@ const ids = {
   client: "10000000-0000-4000-8000-000000000001",
   clientWithSeedBookings: "10000000-0000-4000-8000-000000000002",
   professional: "10000000-0000-4000-8000-000000000003",
+  professionalCatalogId: "30000000-0000-4000-8000-000000000001",
   dualRole: "10000000-0000-4000-8000-000000000005",
   manager: "10000000-0000-4000-8000-000000000010",
+  reviewer: "10000000-0000-4000-8000-000000000011",
   seededOccurrence: "71000000-0000-4000-8000-000000000003",
   dualRoleOccurrence: "71000000-0000-4000-8000-000000000005",
   pilatesService: "40000000-0000-4000-8000-000000000003",
@@ -62,7 +64,7 @@ function nextProfessionalWorkdayOffset() {
 }
 
 test(
-  "BookFit API: permisos, solicitudes, pagos persistentes y concurrencia",
+  "BuqFit API: permisos, solicitudes, pagos persistentes y concurrencia",
   { skip: false },
   async (t) => {
     const [{ Pool }, { createApp }] = await Promise.all([
@@ -127,10 +129,10 @@ test(
         ? login.headers["set-cookie"]
         : [login.headers["set-cookie"]];
       const sessionCookie = String(
-        cookies.find((value) => String(value).startsWith("bookfit_session=")),
+        cookies.find((value) => String(value).startsWith("buqfit_session=")),
       ).split(";", 1)[0];
       const sessionSetCookie = String(
-        cookies.find((value) => String(value).startsWith("bookfit_session=")),
+        cookies.find((value) => String(value).startsWith("buqfit_session=")),
       );
       const sessionToken = decodeURIComponent(sessionCookie.split("=", 2)[1]);
       sessionTokenHashes.add(
@@ -149,7 +151,7 @@ test(
       await app.close();
       if (sessionTokenHashes.size > 0) {
         await pool.query(
-          "UPDATE bookfit.dev_sessions SET revoked_at=COALESCE(revoked_at,now()) WHERE token_hash=ANY($1::text[])",
+          "UPDATE buqfit.dev_sessions SET revoked_at=COALESCE(revoked_at,now()) WHERE token_hash=ANY($1::text[])",
           [[...sessionTokenHashes]],
         );
       }
@@ -185,6 +187,7 @@ test(
     const professional = await signIn(ids.professional);
     const dualRole = await signIn(ids.dualRole);
     const manager = await signIn(ids.manager);
+    const reviewer = await signIn(ids.reviewer);
     const agendaFrom = madridToday();
     const agendaTo = dateAfter(90);
 
@@ -309,7 +312,7 @@ test(
     );
 
     await t.test(
-      "el profesional consulta y actualiza sus preferencias; el cliente no puede hacerlo",
+      "el profesional actualiza sus preferencias y el cliente no puede hacerlo",
       async () => {
         const current = await appRequest(
           "GET",
@@ -319,7 +322,6 @@ test(
         assert.equal(current.statusCode, 200, current.body);
         const fields = {
           trainingApproach: "Entrenamiento de fuerza progresivo",
-          qualifications: "Técnico superior en acondicionamiento físico",
         };
         const preferences = { ...current.json().data, ...fields };
         const saved = await appRequest(
@@ -329,10 +331,7 @@ test(
           preferences,
         );
         assert.equal(saved.statusCode, 200, saved.body);
-        for (const [field, limit] of [
-          ["trainingApproach", 500],
-          ["qualifications", 300],
-        ]) {
+        for (const [field, limit] of [["trainingApproach", 500]]) {
           const invalid = await appRequest(
             "PATCH",
             "/api/professional/preferences",
@@ -360,9 +359,255 @@ test(
           fields.trainingApproach,
         );
         assert.equal(
-          reloaded.json().data.qualifications,
-          fields.qualifications,
+          Object.hasOwn(reloaded.json().data, "qualifications"),
+          false,
         );
+      },
+    );
+
+    await t.test(
+      "credenciales y cumplimiento quedan privados, requieren revisión y bloquean reservas",
+      async () => {
+        const publicCatalog = await appRequest("GET", "/api/catalog");
+        const publicProfessional = publicCatalog
+          .json()
+          .data.professionals.find(
+            (item) => item.id === ids.professionalCatalogId,
+          );
+        assert.ok(publicProfessional);
+        assert.ok(Array.isArray(publicProfessional.credentials));
+        assert.ok(
+          publicProfessional.credentials.some(
+            (item) => item.status === "example" && item.kind === "enabling",
+          ),
+        );
+        assert.doesNotMatch(
+          publicCatalog.body,
+          /documentContent|censusReference|insuranceValidUntil/i,
+        );
+
+        const declaredQualification = await appRequest(
+          "POST",
+          "/api/professional/credentials",
+          professional,
+          {
+            kind: "enabling",
+            territoryCode: "ES-VC",
+            scopeCode: "physical_preparation",
+            qualificationCode: "cafyd_licenciatura",
+            issuer: "Universidad de ejemplo",
+            isPublic: true,
+          },
+        );
+        assert.equal(
+          declaredQualification.statusCode,
+          201,
+          declaredQualification.body,
+        );
+        const catalogWithoutEvidence = await appRequest("GET", "/api/catalog");
+        const credentialsWithoutEvidence = catalogWithoutEvidence
+          .json()
+          .data.professionals.find(
+            (item) => item.id === ids.professionalCatalogId,
+          ).credentials;
+        assert.equal(
+          credentialsWithoutEvidence.some(
+            (item) => item.title === declaredQualification.json().data.title,
+          ),
+          false,
+        );
+        const declaredEvidence = await appRequest(
+          "POST",
+          `/api/professional/credentials/${declaredQualification.json().data.id}/document`,
+          professional,
+          Buffer.from("%PDF-1.4\nDeclared qualification evidence\n%%EOF\n"),
+          {
+            "content-type": "application/octet-stream",
+            "x-file-name": "declaracion-cafyd.pdf",
+          },
+        );
+        assert.equal(declaredEvidence.statusCode, 201, declaredEvidence.body);
+        const catalogWithDeclaredCredential = await appRequest(
+          "GET",
+          "/api/catalog",
+        );
+        const declaredPublicCredentials = catalogWithDeclaredCredential
+          .json()
+          .data.professionals.find(
+            (item) => item.id === ids.professionalCatalogId,
+          ).credentials;
+        assert.ok(
+          declaredPublicCredentials.some(
+            (item) =>
+              item.kind === "enabling" &&
+              item.title === declaredQualification.json().data.title &&
+              item.status === "declared",
+          ),
+        );
+
+        const privateCredentials = await appRequest(
+          "GET",
+          "/api/professional/credentials",
+          professional,
+        );
+        assert.equal(
+          privateCredentials.statusCode,
+          200,
+          privateCredentials.body,
+        );
+        assert.ok(privateCredentials.json().data.options.length > 0);
+        assert.ok(privateCredentials.json().data.compliance.length > 0);
+        assert.equal(
+          privateCredentials
+            .json()
+            .data.items.some((item) => item.status === "verified"),
+          true,
+        );
+        const clientView = await appRequest(
+          "GET",
+          "/api/professional/credentials",
+          client,
+        );
+        assert.equal(clientView.statusCode, 403);
+
+        const created = await appRequest(
+          "POST",
+          "/api/professional/credentials",
+          professional,
+          {
+            kind: "complementary",
+            title: "Primeros auxilios",
+            issuer: "Centro de formación local",
+            issuedOn: "2026-01-15",
+            validUntil: null,
+            isPublic: true,
+          },
+        );
+        assert.equal(created.statusCode, 201, created.body);
+        assert.equal(created.json().data.status, "pending");
+        assert.equal(created.json().data.kind, "complementary");
+
+        const upload = await appRequest(
+          "POST",
+          `/api/professional/credentials/${created.json().data.id}/document`,
+          professional,
+          Buffer.from("%PDF-1.4\nBuqFit demo evidence\n%%EOF\n"),
+          {
+            "content-type": "application/octet-stream",
+            "x-file-name": "primeros-auxilios.pdf",
+          },
+        );
+        assert.equal(upload.statusCode, 201, upload.body);
+        assert.equal(upload.json().data.documentUploaded, true);
+        assert.doesNotMatch(upload.body, /documentContent|base64/i);
+        const catalogWithComplementary = await appRequest(
+          "GET",
+          "/api/catalog",
+        );
+        const publicCredentials = catalogWithComplementary
+          .json()
+          .data.professionals.find(
+            (item) => item.id === ids.professionalCatalogId,
+          ).credentials;
+        assert.ok(
+          publicCredentials.some(
+            (item) =>
+              item.kind === "complementary" &&
+              item.title === "Primeros auxilios" &&
+              item.status === "declared",
+          ),
+        );
+
+        const hiddenDocument = await appRequest(
+          "GET",
+          `/api/admin/documents/${upload.json().data.documentId}`,
+          professional,
+        );
+        assert.equal(hiddenDocument.statusCode, 403);
+        const reviewerQueue = await appRequest(
+          "GET",
+          "/api/admin/reviews",
+          reviewer,
+        );
+        assert.equal(reviewerQueue.statusCode, 200, reviewerQueue.body);
+        assert.ok(
+          reviewerQueue
+            .json()
+            .data.credentials.some(
+              (item) => item.id === created.json().data.id,
+            ),
+        );
+        const reviewerDocument = await appRequest(
+          "GET",
+          `/api/admin/documents/${upload.json().data.documentId}`,
+          reviewer,
+        );
+        assert.equal(reviewerDocument.statusCode, 200, reviewerDocument.body);
+        assert.match(
+          reviewerDocument.headers["content-type"],
+          /application\/pdf/,
+        );
+        assert.match(reviewerDocument.body, /BuqFit demo evidence/);
+
+        const approved = await appRequest(
+          "PATCH",
+          `/api/admin/reviews/credentials/${created.json().data.id}`,
+          reviewer,
+          {
+            status: "verified",
+            reviewNote: "Documento revisado para el test.",
+          },
+        );
+        assert.equal(approved.statusCode, 200, approved.body);
+        assert.equal(approved.json().data.status, "verified");
+
+        await pool.query(
+          `UPDATE buqfit.professional_credentials
+              SET status='pending',reviewed_at=NULL,reviewed_by=NULL
+            WHERE professional_id='30000000-0000-4000-8000-000000000001'
+              AND credential_kind='enabling'`,
+        );
+        try {
+          const blockedCatalog = await appRequest("GET", "/api/catalog");
+          assert.equal(
+            blockedCatalog
+              .json()
+              .data.services.some((item) => item.id === ids.personalService),
+            false,
+          );
+          assert.equal(
+            blockedCatalog
+              .json()
+              .data.professionals.some(
+                (item) => item.id === "30000000-0000-4000-8000-000000000001",
+              ),
+            false,
+          );
+          const directCheckout = await appRequest(
+            "POST",
+            "/api/checkouts",
+            client,
+            {
+              serviceId: ids.personalService,
+              mode: "online",
+              seats: 1,
+              slots: [{ date: dateAfter(7), startMinute: 720 }],
+            },
+            { "idempotency-key": `unqualified-${crypto.randomUUID()}` },
+          );
+          assert.equal(directCheckout.statusCode, 409, directCheckout.body);
+          assert.equal(
+            directCheckout.json().error.code,
+            "service_not_eligible",
+          );
+        } finally {
+          await pool.query(
+            `UPDATE buqfit.professional_credentials
+                SET status='verified',reviewed_at=now(),reviewed_by='10000000-0000-4000-8000-000000000011'
+              WHERE professional_id='30000000-0000-4000-8000-000000000001'
+                AND credential_kind='enabling'`,
+          );
+        }
       },
     );
 
@@ -535,7 +780,7 @@ test(
           );
           assert.deepEqual(replay.json().data, result.json().data);
           const eventCount = await pool.query(
-            "SELECT count(*)::int AS total FROM bookfit.payment_events WHERE payment_attempt_id=(SELECT id FROM bookfit.payment_attempts WHERE order_id=$1)",
+            "SELECT count(*)::int AS total FROM buqfit.payment_events WHERE payment_attempt_id=(SELECT id FROM buqfit.payment_attempts WHERE order_id=$1)",
             [checkout.checkoutId],
           );
           assert.equal(eventCount.rows[0].total, 1);
@@ -557,7 +802,7 @@ test(
     await t.test(
       "la cancelación afecta solo la fecha elegida de una reserva recurrente",
       async () => {
-        const firstOffset = nextProfessionalWorkdayOffset();
+        const firstOffset = Math.max(2, nextProfessionalWorkdayOffset());
         const firstDate = dateAfter(firstOffset);
         const secondDate = dateAfter(firstOffset + 7);
         const [firstAvailability, secondAvailability] = await Promise.all([
@@ -707,7 +952,7 @@ test(
         assert.equal(replay.statusCode, 200);
         assert.equal(replay.json().data.status, "paid");
         const eventCount = await pool.query(
-          "SELECT count(*)::int AS total FROM bookfit.payment_events WHERE payment_attempt_id=(SELECT id FROM bookfit.payment_attempts WHERE order_id=$1)",
+          "SELECT count(*)::int AS total FROM buqfit.payment_events WHERE payment_attempt_id=(SELECT id FROM buqfit.payment_attempts WHERE order_id=$1)",
           [checkout.checkoutId],
         );
         assert.equal(eventCount.rows[0].total, 1);
@@ -913,7 +1158,7 @@ test(
         );
         const checkoutId = first.json().data.checkoutId;
         const checkoutKeyCount = await pool.query(
-          "SELECT count(*)::int AS total FROM bookfit.idempotency_keys WHERE actor_id=$1 AND operation='checkout' AND key=$2",
+          "SELECT count(*)::int AS total FROM buqfit.idempotency_keys WHERE actor_id=$1 AND operation='checkout' AND key=$2",
           [ids.client, checkoutKey],
         );
         assert.equal(checkoutKeyCount.rows[0].total, 1);
@@ -933,12 +1178,12 @@ test(
         assert.deepEqual(paymentReplay.json().data, paid.json().data);
         assert.equal(paid.json().data.status, "paid");
         const paymentEvents = await pool.query(
-          "SELECT count(*)::int AS total FROM bookfit.payment_events WHERE payment_attempt_id=(SELECT id FROM bookfit.payment_attempts WHERE order_id=$1)",
+          "SELECT count(*)::int AS total FROM buqfit.payment_events WHERE payment_attempt_id=(SELECT id FROM buqfit.payment_attempts WHERE order_id=$1)",
           [checkoutId],
         );
         assert.equal(paymentEvents.rows[0].total, 1);
         const occurrences = await pool.query(
-          "SELECT count(*)::int AS total FROM bookfit.booking_occurrences WHERE order_id=$1",
+          "SELECT count(*)::int AS total FROM buqfit.booking_occurrences WHERE order_id=$1",
           [checkoutId],
         );
         assert.equal(occurrences.rows[0].total, 1);
@@ -949,6 +1194,267 @@ test(
           {},
         );
         assert.equal(cancellation.statusCode, 200, cancellation.body);
+      },
+    );
+
+    await t.test(
+      "el perfil profesional gestiona perfil, precios, gimnasios y reseñas",
+      async () => {
+        const profile = await appRequest(
+          "GET",
+          "/api/professional/profile",
+          professional,
+        );
+        assert.equal(profile.statusCode, 200, profile.body);
+        assert.ok(Array.isArray(profile.json().data.specialties));
+
+        const profileInput = {
+          headline: "Entrenadora personal",
+          bio: "Trabajo fuerza y movilidad con progresión individual.",
+          publicZone: "València",
+          specialties: ["strength", "mobility"],
+          clientGroups: ["beginners", "older_adults"],
+          introVideoUrl: "https://youtu.be/dQw4w9WgXcQ",
+        };
+        const savedProfile = await appRequest(
+          "PATCH",
+          "/api/professional/profile",
+          professional,
+          profileInput,
+        );
+        assert.equal(savedProfile.statusCode, 200, savedProfile.body);
+        assert.deepEqual(savedProfile.json().data.specialties, [
+          "strength",
+          "mobility",
+        ]);
+        const forbiddenProfileUpdate = await appRequest(
+          "PATCH",
+          "/api/professional/profile",
+          client,
+          profileInput,
+        );
+        assert.equal(forbiddenProfileUpdate.statusCode, 403);
+
+        const services = await appRequest(
+          "GET",
+          "/api/professional/services",
+          professional,
+        );
+        assert.equal(services.statusCode, 200, services.body);
+        const personalService = services
+          .json()
+          .data.find((item) => item.id === ids.personalService);
+        assert.ok(personalService);
+        const savedService = await appRequest(
+          "PATCH",
+          `/api/professional/services/${ids.personalService}`,
+          professional,
+          {
+            name: personalService.name,
+            category: personalService.category,
+            description: personalService.description,
+            format: personalService.format,
+            durationMinutes: personalService.durationMinutes,
+            priceCents: 8900,
+            modalities: personalService.modalities,
+            requiredEquipment: personalService.requiredEquipment,
+            groupCapacity: personalService.groupCapacity,
+            classActivity: personalService.classActivity,
+            qualificationScopeCode: personalService.qualificationScopeCode,
+            servesMinors: personalService.servesMinors,
+            preparationNotes: "Trae ropa cómoda y una botella de agua.",
+            cancellationNoticeHours: 720,
+            rescheduleNoticeHours: 24,
+          },
+        );
+        assert.equal(savedService.statusCode, 200, savedService.body);
+        assert.equal(savedService.json().data.priceCents, 8900);
+        const editableService = Object.fromEntries(
+          Object.entries(savedService.json().data).filter(
+            ([key]) =>
+              ![
+                "id",
+                "slug",
+                "qualificationProfessionName",
+                "territoryCode",
+              ].includes(key),
+          ),
+        );
+        const invalidPrice = await appRequest(
+          "PATCH",
+          `/api/professional/services/${ids.personalService}`,
+          professional,
+          { ...editableService, priceCents: 0 },
+        );
+        assert.equal(invalidPrice.statusCode, 422);
+        const clientCannotEditService = await appRequest(
+          "PATCH",
+          `/api/professional/services/${ids.personalService}`,
+          client,
+          { ...editableService, priceCents: 9900 },
+        );
+        assert.equal(clientCannotEditService.statusCode, 403);
+        const createdService = await appRequest(
+          "POST",
+          "/api/professional/services",
+          professional,
+          {
+            name: "Valoración de fuerza",
+            category: "Entrenamiento personal",
+            description:
+              "Sesión individual para revisar objetivos y nivel inicial.",
+            format: "individual",
+            durationMinutes: 45,
+            priceCents: 6500,
+            modalities: ["online"],
+            requiredEquipment: [],
+            groupCapacity: null,
+            classActivity: null,
+            qualificationScopeCode: "physical_preparation",
+            servesMinors: false,
+            preparationNotes: "Ten a mano una silla estable.",
+            cancellationNoticeHours: 24,
+            rescheduleNoticeHours: 24,
+          },
+        );
+        assert.equal(createdService.statusCode, 201, createdService.body);
+        assert.equal(createdService.json().data.priceCents, 6500);
+
+        let cancellationSlot = null;
+        let cancellationDate = "";
+        for (let offset = 2; offset <= 7 && !cancellationSlot; offset += 1) {
+          cancellationDate = dateAfter(offset);
+          const availability = await appRequest(
+            "GET",
+            `/api/availability?serviceId=${ids.personalService}&mode=online&date=${cancellationDate}`,
+          );
+          cancellationSlot = availability.json().data.slots[0] ?? null;
+        }
+        assert.ok(
+          cancellationSlot,
+          "Debe haber un hueco online próximo disponible.",
+        );
+        const restrictedCheckout = await appRequest(
+          "POST",
+          "/api/checkouts",
+          client,
+          {
+            serviceId: ids.personalService,
+            mode: "online",
+            seats: 1,
+            slots: [
+              {
+                date: cancellationDate,
+                startMinute: cancellationSlot.startMinute,
+              },
+            ],
+          },
+          { "idempotency-key": `cancellation-window-${crypto.randomUUID()}` },
+        );
+        assert.equal(
+          restrictedCheckout.statusCode,
+          201,
+          restrictedCheckout.body,
+        );
+        const restrictedCheckoutId = restrictedCheckout.json().data.checkoutId;
+        const restrictedPayment = await appRequest(
+          "POST",
+          `/api/dev/checkouts/${restrictedCheckoutId}/pay`,
+          client,
+          { outcome: "success" },
+          { "idempotency-key": `cancellation-payment-${crypto.randomUUID()}` },
+        );
+        assert.equal(restrictedPayment.statusCode, 200, restrictedPayment.body);
+        const closedCancellation = await appRequest(
+          "POST",
+          `/api/occurrences/${restrictedCheckout.json().data.occurrences[0].id}/cancel`,
+          client,
+          {},
+        );
+        assert.equal(closedCancellation.statusCode, 409);
+        assert.equal(
+          closedCancellation.json().error.code,
+          "cancellation_closed",
+        );
+
+        const linkedSpaces = await appRequest(
+          "PUT",
+          "/api/professional/spaces",
+          professional,
+          { spaceIds: ["50000000-0000-4000-8000-000000000005"] },
+        );
+        assert.equal(linkedSpaces.statusCode, 200, linkedSpaces.body);
+
+        const image = Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9WlZ3AAAAABJRU5ErkJggg==",
+          "base64",
+        );
+        const uploadedPhoto = await appRequest(
+          "POST",
+          "/api/professional/media/avatar",
+          professional,
+          image,
+          {
+            "content-type": "application/octet-stream",
+            "x-file-name": "profile.png",
+          },
+        );
+        assert.equal(uploadedPhoto.statusCode, 201, uploadedPhoto.body);
+        assert.equal(uploadedPhoto.json().data.kind, "avatar");
+        const imageResponse = await appRequest(
+          "GET",
+          uploadedPhoto.json().data.url,
+        );
+        assert.equal(imageResponse.statusCode, 200, imageResponse.body);
+        assert.equal(imageResponse.headers["content-type"], "image/png");
+
+        const pastBooking = await pool.query(
+          `UPDATE buqfit.booking_occurrences
+              SET service_date=CURRENT_DATE-1,
+                  starts_at=now()-interval '2 hours',
+                  ends_at=now()-interval '1 hour'
+            WHERE id=$1 AND status='confirmed'`,
+          [ids.seededOccurrence],
+        );
+        assert.equal(pastBooking.rowCount, 1);
+        const review = await appRequest("POST", "/api/reviews", anotherClient, {
+          bookingOccurrenceId: ids.seededOccurrence,
+          rating: 5,
+          body: "Sesión clara y adaptada a mis objetivos.",
+        });
+        assert.equal(review.statusCode, 201, review.body);
+        const duplicateReview = await appRequest(
+          "POST",
+          "/api/reviews",
+          anotherClient,
+          {
+            bookingOccurrenceId: ids.seededOccurrence,
+            rating: 4,
+            body: "Otra opinión sobre la misma sesión.",
+          },
+        );
+        assert.equal(duplicateReview.statusCode, 409);
+
+        const publicCatalog = await appRequest("GET", "/api/catalog");
+        const publicProfessional = publicCatalog
+          .json()
+          .data.professionals.find(
+            (item) => item.id === ids.professionalCatalogId,
+          );
+        assert.equal(
+          publicProfessional.profileImageUrl?.startsWith("/api/"),
+          true,
+        );
+        assert.ok(
+          publicProfessional.spaces.some(
+            (space) => space.id === "50000000-0000-4000-8000-000000000005",
+          ),
+        );
+        assert.ok(
+          publicProfessional.reviews.some(
+            (item) => item.body === "Sesión clara y adaptada a mis objetivos.",
+          ),
+        );
       },
     );
 
@@ -999,7 +1505,7 @@ test(
         assert.equal(logout.statusCode, 200, logout.body);
         assert.equal(logout.json().data.signedOut, true);
         const clearedCookie = String(logout.headers["set-cookie"]);
-        assert.match(clearedCookie, /bookfit_session=;/);
+        assert.match(clearedCookie, /buqfit_session=;/);
         assert.match(clearedCookie, /Max-Age=0/i);
         assert.match(clearedCookie, /HttpOnly/i);
         assert.equal(
@@ -1012,7 +1518,7 @@ test(
           .update(expiringSession.sessionToken)
           .digest("hex");
         const expired = await pool.query(
-          "UPDATE bookfit.dev_sessions SET expires_at=now()-interval '1 second' WHERE token_hash=$1 AND revoked_at IS NULL",
+          "UPDATE buqfit.dev_sessions SET expires_at=now()-interval '1 second' WHERE token_hash=$1 AND revoked_at IS NULL",
           [tokenHash],
         );
         assert.equal(expired.rowCount, 1);

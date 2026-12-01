@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 import type {
-  BookfitRow,
+  BuqFitRow,
   ProfessionalPreferencesRow,
 } from "./database-types.ts";
 import {
@@ -14,7 +14,7 @@ import {
 import { ApiError, type BookingMode } from "./contracts.ts";
 
 type ServiceRecord = Pick<
-  BookfitRow<"services">,
+  BuqFitRow<"services">,
   | "id"
   | "professional_id"
   | "name"
@@ -27,16 +27,22 @@ type ServiceRecord = Pick<
   | "required_equipment"
   | "group_capacity"
   | "class_activity"
+  | "qualification_scope_code"
+  | "territory_code"
+  | "preparation_notes"
+  | "cancellation_notice_hours"
+  | "reschedule_notice_hours"
 > & {
   professional_name: string;
   professional_headline: string;
   professional_zone: string;
   professional_rating: string | number;
+  qualification_profession_name: string;
 };
 
 type ProfessionalRecord = Omit<
   Pick<
-    BookfitRow<"professionals">,
+    BuqFitRow<"professionals">,
     | "id"
     | "actor_id"
     | "slug"
@@ -47,15 +53,21 @@ type ProfessionalRecord = Omit<
     | "rating"
     | "review_count"
     | "categories"
+    | "years_experience"
+    | "languages"
+    | "specialties"
+    | "client_groups"
+    | "intro_video_url"
   >,
   "rating"
 > & {
   display_name: string;
+  training_approach: string;
   rating: string | number;
 };
 
 type SpaceRecord = Pick<
-  BookfitRow<"spaces">,
+  BuqFitRow<"spaces">,
   | "id"
   | "name"
   | "slug"
@@ -69,11 +81,11 @@ type SpaceRecord = Pick<
 >;
 
 type LocationRecord = Pick<
-  BookfitRow<"locations">,
+  BuqFitRow<"locations">,
   "id" | "slug" | "name" | "is_online"
 >;
 type ProfessionalHoursRecord = Pick<
-  BookfitRow<"professional_hours">,
+  BuqFitRow<"professional_hours">,
   "opens_at" | "closes_at"
 >;
 type AvailabilityPreferencesRecord = Pick<
@@ -81,7 +93,7 @@ type AvailabilityPreferencesRecord = Pick<
   "base_location_id" | "max_radius_km" | "max_travel_minutes" | "buffer_minutes"
 >;
 type AvailabilityServiceRecord = Pick<
-  BookfitRow<"services">,
+  BuqFitRow<"services">,
   | "id"
   | "professional_id"
   | "name"
@@ -105,14 +117,30 @@ export async function getCatalog(
 ): Promise<Record<string, unknown>> {
   const term = search.trim().slice(0, 100);
   const pattern = term ? `%${term}%` : null;
-  const [locations, professionals, services, spaces] = await Promise.all([
+  const [
+    locations,
+    professionals,
+    services,
+    spaces,
+    credentials,
+    media,
+    professionalSpaces,
+    reviews,
+  ] = await Promise.all([
     pool.query<LocationRecord>(
-      "SELECT id,slug,name,is_online FROM bookfit.locations ORDER BY name",
+      "SELECT id,slug,name,is_online FROM buqfit.locations ORDER BY name",
     ),
     pool.query<ProfessionalRecord>(
-      `SELECT p.id,p.actor_id,a.display_name,p.slug,p.headline,p.bio,p.public_zone,p.public_location_id,p.rating,p.review_count,p.categories
-         FROM bookfit.professionals p JOIN bookfit.actors a ON a.id=p.actor_id
-        WHERE $1::text IS NULL OR concat_ws(' ',a.display_name,p.headline,p.bio,p.public_zone,array_to_string(p.categories,' ')) ILIKE $1
+      `SELECT p.id,p.actor_id,a.display_name,p.slug,p.headline,p.bio,p.public_zone,p.public_location_id,p.rating,p.review_count,p.categories,
+              p.years_experience,p.languages,p.specialties,p.client_groups,p.intro_video_url,
+              COALESCE(pp.training_approach,'') AS training_approach
+         FROM buqfit.professionals p JOIN buqfit.actors a ON a.id=p.actor_id
+         LEFT JOIN buqfit.professional_preferences pp ON pp.professional_id=p.id
+        WHERE EXISTS (SELECT 1 FROM buqfit.services available
+                       WHERE available.professional_id=p.id AND buqfit.is_service_eligible(available.id))
+          AND ($1::text IS NULL OR concat_ws(' ',a.display_name,p.headline,p.bio,p.public_zone,
+                array_to_string(p.categories,' '),array_to_string(p.specialties,' '),
+                array_to_string(p.client_groups,' ')) ILIKE $1)
         ORDER BY p.rating DESC,a.display_name LIMIT 100`,
       [pattern],
     ),
@@ -120,19 +148,108 @@ export async function getCatalog(
       `SELECT s.id,s.professional_id,a.display_name AS professional_name,p.headline AS professional_headline,
               p.public_zone AS professional_zone,p.rating AS professional_rating,
               s.name,s.category,s.description,s.service_format,s.duration_minutes,s.price_cents,
-              s.modalities,s.required_equipment,s.group_capacity,s.class_activity
-         FROM bookfit.services s JOIN bookfit.professionals p ON p.id=s.professional_id
-         JOIN bookfit.actors a ON a.id=p.actor_id
-        WHERE $1::text IS NULL OR concat_ws(' ',s.name,s.category,s.description,a.display_name) ILIKE $1
+              s.modalities,s.required_equipment,s.group_capacity,s.class_activity,
+              s.qualification_scope_code,s.territory_code,
+              COALESCE(rule.profession_name,s.qualification_scope_code) AS qualification_profession_name,
+              s.preparation_notes,s.cancellation_notice_hours,s.reschedule_notice_hours
+         FROM buqfit.services s JOIN buqfit.professionals p ON p.id=s.professional_id
+         JOIN buqfit.actors a ON a.id=p.actor_id
+         LEFT JOIN LATERAL (
+           SELECT profession_name
+             FROM buqfit.professional_qualification_rules
+            WHERE territory_code=s.territory_code
+              AND qualification_scope_code=s.qualification_scope_code
+              AND is_active
+            ORDER BY profession_code
+            LIMIT 1
+         ) rule ON true
+        WHERE buqfit.is_service_eligible(s.id)
+          AND ($1::text IS NULL OR concat_ws(' ',s.name,s.category,s.description,a.display_name,
+                rule.profession_name) ILIKE $1)
         ORDER BY s.name LIMIT 100`,
       [pattern],
     ),
     pool.query<SpaceRecord>(
       `SELECT s.id,s.name,s.slug,s.kind,s.location_id,s.capacity,s.equipment,s.amenities,s.description,s.price_per_occurrence_cents
-         FROM bookfit.spaces s JOIN bookfit.locations l ON l.id=s.location_id
+         FROM buqfit.spaces s JOIN buqfit.locations l ON l.id=s.location_id
         WHERE $1::text IS NULL OR concat_ws(' ',s.name,s.kind,s.description,l.name,array_to_string(s.equipment,' ')) ILIKE $1
         ORDER BY s.kind,s.name LIMIT 100`,
       [pattern],
+    ),
+    pool.query<{
+      professional_id: string;
+      kind: "enabling" | "complementary";
+      title: string;
+      profession_name: string | null;
+      qualification_scope_code: string | null;
+      territory_code: string;
+      status: "declared" | "verified" | "example";
+      declaration_date: string | null;
+    }>(
+      `SELECT c.professional_id,c.credential_kind AS kind,c.qualification_scope_code,c.territory_code,
+              COALESCE(r.qualification_name,c.title) AS title,r.profession_name,
+              CASE WHEN c.review_note LIKE 'Revisión de ejemplo%' THEN 'example'
+                   WHEN c.status='verified' THEN 'verified'
+                   ELSE 'declared' END AS status,
+              CASE WHEN lc.declaration_status='verified'
+                   THEN lc.declaration_date::text ELSE NULL END AS declaration_date
+         FROM buqfit.professional_credentials c
+         JOIN buqfit.professionals p ON p.id=c.professional_id
+         JOIN buqfit.actors a ON a.id=p.actor_id
+         LEFT JOIN buqfit.professional_qualification_rules r
+           ON r.territory_code=c.territory_code
+          AND r.qualification_scope_code=c.qualification_scope_code
+          AND r.qualification_code=c.qualification_code
+         LEFT JOIN buqfit.professional_legal_compliance lc
+           ON lc.professional_id=c.professional_id
+          AND lc.territory_code=c.territory_code
+          AND lc.profession_code=r.profession_code
+        WHERE c.is_public
+          AND (c.status='pending' OR (c.status='verified' AND (
+            c.valid_until IS NULL
+            OR c.valid_until >= (now() AT TIME ZONE 'Europe/Madrid')::date
+          )))
+          AND (
+            c.review_note LIKE 'Revisión de ejemplo%'
+            OR EXISTS (
+              SELECT 1 FROM buqfit.professional_private_documents d
+               WHERE d.credential_id=c.id
+            )
+          )
+        ORDER BY c.created_at DESC`,
+    ),
+    pool.query<{
+      id: string;
+      professional_id: string;
+      media_kind: "avatar" | "gallery";
+      position: number;
+    }>(
+      `SELECT id,professional_id,media_kind,position
+           FROM buqfit.professional_media ORDER BY position,created_at`,
+    ),
+    pool.query<{
+      professional_id: string;
+      id: string;
+      name: string;
+      location_name: string;
+    }>(
+      `SELECT ps.professional_id,s.id,s.name,l.name AS location_name
+           FROM buqfit.professional_spaces ps
+           JOIN buqfit.spaces s ON s.id=ps.space_id
+           JOIN buqfit.locations l ON l.id=s.location_id
+          WHERE s.kind='gym' ORDER BY s.name`,
+    ),
+    pool.query<{
+      professional_id: string;
+      rating: number;
+      body: string;
+      created_at: Date;
+    }>(
+      `SELECT professional_id,rating,body,created_at FROM (
+           SELECT professional_id,rating,body,created_at,
+                  row_number() OVER (PARTITION BY professional_id ORDER BY created_at DESC) AS position
+             FROM buqfit.professional_reviews
+         ) recent WHERE position<=5 ORDER BY created_at DESC`,
     ),
   ]);
   const professionalData = professionals.rows.map((row) => ({
@@ -152,6 +269,59 @@ export async function getCatalog(
     rating: Number(row.rating),
     reviewCount: row.review_count,
     categories: row.categories,
+    yearsExperience: row.years_experience,
+    languages: row.languages,
+    trainingApproach: row.training_approach,
+    specialties: row.specialties,
+    clientGroups: row.client_groups,
+    introVideoUrl: row.intro_video_url,
+    profileImageUrl: media.rows.find(
+      (item) => item.professional_id === row.id && item.media_kind === "avatar",
+    )
+      ? `/api/public/professional-media/${
+          media.rows.find(
+            (item) =>
+              item.professional_id === row.id && item.media_kind === "avatar",
+          )?.id
+        }`
+      : null,
+    gallery: media.rows
+      .filter(
+        (item) =>
+          item.professional_id === row.id && item.media_kind === "gallery",
+      )
+      .map((item) => ({
+        id: item.id,
+        url: `/api/public/professional-media/${item.id}`,
+        position: item.position,
+      })),
+    spaces: professionalSpaces.rows
+      .filter((space) => space.professional_id === row.id)
+      .map((space) => ({
+        id: space.id,
+        name: space.name,
+        locationName: space.location_name,
+        associationStatus: "declared",
+      })),
+    reviews: reviews.rows
+      .filter((review) => review.professional_id === row.id)
+      .map((review) => ({
+        rating: review.rating,
+        body: review.body,
+        reviewerName: "Cliente verificado",
+        createdAt: review.created_at.toISOString(),
+      })),
+    credentials: credentials.rows
+      .filter((credential) => credential.professional_id === row.id)
+      .map((credential) => ({
+        kind: credential.kind,
+        title: credential.title,
+        professionName: credential.profession_name,
+        qualificationScopeCode: credential.qualification_scope_code,
+        territoryCode: credential.territory_code,
+        status: credential.status,
+        declarationDate: credential.declaration_date,
+      })),
   }));
   return {
     locations: locations.rows.map((row) => ({
@@ -178,6 +348,12 @@ export async function getCatalog(
       requiredEquipment: row.required_equipment,
       groupCapacity: row.group_capacity,
       classActivity: row.class_activity,
+      qualificationScopeCode: row.qualification_scope_code,
+      qualificationProfessionName: row.qualification_profession_name,
+      territoryCode: row.territory_code,
+      preparationNotes: row.preparation_notes,
+      cancellationNoticeHours: row.cancellation_notice_hours,
+      rescheduleNoticeHours: row.reschedule_notice_hours,
     })),
     spaces: spaces.rows.map((row) => ({
       id: row.id,
@@ -243,12 +419,13 @@ export async function getClasses(
             s.price_cents AS service_price_cents,sp.price_per_occurrence_cents AS space_price_cents,
             COALESCE(sum(sa.seats) FILTER (WHERE sa.status='confirmed' AND o.status='paid'
               OR sa.status='held' AND o.status='pending' AND h.expires_at>now()),0) AS used_seats
-       FROM bookfit.class_sessions c JOIN bookfit.services s ON s.id=c.service_id
-       JOIN bookfit.professionals p ON p.id=c.professional_id JOIN bookfit.actors a ON a.id=p.actor_id
-       JOIN bookfit.spaces sp ON sp.id=c.space_id JOIN bookfit.locations l ON l.id=sp.location_id
-       LEFT JOIN bookfit.seat_allocations sa ON sa.class_session_id=c.id
-       LEFT JOIN bookfit.orders o ON o.id=sa.order_id LEFT JOIN bookfit.checkout_holds h ON h.order_id=o.id
+       FROM buqfit.class_sessions c JOIN buqfit.services s ON s.id=c.service_id
+       JOIN buqfit.professionals p ON p.id=c.professional_id JOIN buqfit.actors a ON a.id=p.actor_id
+       JOIN buqfit.spaces sp ON sp.id=c.space_id JOIN buqfit.locations l ON l.id=sp.location_id
+       LEFT JOIN buqfit.seat_allocations sa ON sa.class_session_id=c.id
+       LEFT JOIN buqfit.orders o ON o.id=sa.order_id LEFT JOIN buqfit.checkout_holds h ON h.order_id=o.id
       WHERE c.service_date BETWEEN $1::date AND $2::date
+        AND buqfit.is_service_eligible(s.id)
       GROUP BY c.id,s.name,s.category,a.display_name,sp.name,l.name,s.price_cents,sp.price_per_occurrence_cents
       ORDER BY c.service_date,c.starts_at LIMIT 100`,
     [from, to],
@@ -306,8 +483,9 @@ export async function getAvailability(
   if (!Number.isInteger(input.seats) || input.seats < 1 || input.seats > 12)
     throw new ApiError(422, "Número de plazas no válido.", "invalid_seats");
   const serviceResult = await pool.query<AvailabilityServiceRecord>(
-    `SELECT s.*,a.display_name AS professional_name FROM bookfit.services s
-       JOIN bookfit.professionals p ON p.id=s.professional_id JOIN bookfit.actors a ON a.id=p.actor_id WHERE s.id=$1`,
+    `SELECT s.*,a.display_name AS professional_name FROM buqfit.services s
+       JOIN buqfit.professionals p ON p.id=s.professional_id JOIN buqfit.actors a ON a.id=p.actor_id
+      WHERE s.id=$1 AND buqfit.is_service_eligible(s.id)`,
     [input.serviceId],
   );
   const service = serviceResult.rows[0];
@@ -329,12 +507,12 @@ export async function getAvailability(
     );
   const weekday = new Date(`${input.date}T12:00:00Z`).getUTCDay();
   const hours = await pool.query<ProfessionalHoursRecord>(
-    "SELECT opens_at::text,closes_at::text FROM bookfit.professional_hours WHERE professional_id=$1 AND weekday=$2",
+    "SELECT opens_at::text,closes_at::text FROM buqfit.professional_hours WHERE professional_id=$1 AND weekday=$2",
     [service.professional_id, weekday],
   );
   if (!hours.rowCount) return { date: input.date, slots: [] };
   const prefsResult = await pool.query<AvailabilityPreferencesRecord>(
-    "SELECT base_location_id,max_radius_km,max_travel_minutes,buffer_minutes FROM bookfit.professional_preferences WHERE professional_id=$1",
+    "SELECT base_location_id,max_radius_km,max_travel_minutes,buffer_minutes FROM buqfit.professional_preferences WHERE professional_id=$1",
     [service.professional_id],
   );
   const preferences = prefsResult.rows[0];
@@ -360,8 +538,8 @@ export async function getAvailability(
         >(
           `SELECT sp.id,sp.name,sp.slug,sp.kind,sp.location_id,sp.capacity,sp.equipment,sp.amenities,sp.description,
               sp.price_per_occurrence_cents,l.name AS location_name,oh.opens_at::text,oh.closes_at::text
-         FROM bookfit.spaces sp JOIN bookfit.locations l ON l.id=sp.location_id
-         LEFT JOIN bookfit.space_opening_hours oh ON oh.space_id=sp.id AND oh.weekday=$3
+         FROM buqfit.spaces sp JOIN buqfit.locations l ON l.id=sp.location_id
+         LEFT JOIN buqfit.space_opening_hours oh ON oh.space_id=sp.id AND oh.weekday=$3
         WHERE sp.kind=$1 AND sp.capacity >= $2 AND sp.equipment @> $4::text[] AND oh.space_id IS NOT NULL
         ORDER BY sp.name`,
           [input.mode, input.seats, weekday, service.required_equipment],
@@ -420,8 +598,8 @@ export async function getAvailability(
         )
           continue;
         const spaceConflict = await pool.query(
-          `SELECT 1 FROM bookfit.resource_allocations ra LEFT JOIN bookfit.orders o ON o.id=ra.order_id
-             LEFT JOIN bookfit.checkout_holds h ON h.order_id=o.id
+          `SELECT 1 FROM buqfit.resource_allocations ra LEFT JOIN buqfit.orders o ON o.id=ra.order_id
+             LEFT JOIN buqfit.checkout_holds h ON h.order_id=o.id
             WHERE ra.resource_kind='space' AND ra.resource_id=$1 AND ra.starts_at<$3 AND ra.ends_at>$2
               AND (ra.status='confirmed' AND (ra.order_id IS NULL OR o.status='paid')
                 OR ra.status='held' AND o.status='pending' AND h.expires_at>now()) LIMIT 1`,
@@ -433,7 +611,7 @@ export async function getAvailability(
         );
         if (spaceConflict.rowCount) continue;
         const blocked = await pool.query(
-          "SELECT 1 FROM bookfit.space_blocks WHERE space_id=$1 AND starts_at<$3 AND ends_at>$2 LIMIT 1",
+          "SELECT 1 FROM buqfit.space_blocks WHERE space_id=$1 AND starts_at<$3 AND ends_at>$2 LIMIT 1",
           [
             space.id,
             interval.startsAt.toISOString(),

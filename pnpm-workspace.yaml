@@ -2,3 +2,5 @@ allowBuilds:
   esbuild: true
 onlyBuiltDependencies:
   - supabase
+overrides:
+  cross-spawn: 7.1.0

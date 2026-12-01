@@ -1,9 +1,11 @@
 import type { DemoBooking, DemoBookingOccurrence, DemoRole } from "./models.ts";
+import { activeUiLocale } from "../i18n/core.ts";
 
 export interface AgendaScope {
   clientId?: string;
   professionalId?: string;
   spaceIds?: readonly string[];
+  locale?: string;
 }
 
 export interface AgendaEvent {
@@ -202,7 +204,10 @@ export function getAgendaEvents(
       (first, second) =>
         first.occurrence.date.localeCompare(second.occurrence.date) ||
         first.occurrence.start - second.occurrence.start ||
-        first.clientName.localeCompare(second.clientName, "es-ES"),
+        first.clientName.localeCompare(
+          second.clientName,
+          scope.locale ?? activeUiLocale(),
+        ),
     );
 }
 

@@ -6,8 +6,9 @@ import {
   isDateKey,
   madridLocalInstant,
 } from "../server/availability.ts";
+import { createPool } from "../server/db.ts";
 
-describe("BookFit local date and time invariants", () => {
+describe("BuqFit local date and time invariants", () => {
   it("rejects calendar dates that PostgreSQL would otherwise reject later", () => {
     assert.equal(isDateKey("2026-02-28"), true);
     assert.equal(isDateKey("2026-02-30"), false);
@@ -52,5 +53,41 @@ describe("BookFit local date and time invariants", () => {
       () => createLocalInterval("2026-02-30", 600, 60),
       (error) => error.code === "invalid_interval",
     );
+  });
+
+  it("handles idle PostgreSQL pool errors without crashing the API process", async () => {
+    const databaseUrl = ["postgres:", "//127.0.0.1:55432/postgres"].join("");
+    const pool = createPool({
+      nodeEnv: "test",
+      host: "127.0.0.1",
+      port: 3001,
+      databaseUrl,
+
+      devProfiles: true,
+      paymentMode: "fake",
+      sessionTtlHours: 168,
+      appOrigins: ["http://127.0.0.1:5173"],
+    });
+    try {
+      assert.equal(pool.listenerCount("error") > 0, true);
+      const originalConsoleError = console.error;
+      const logged = [];
+      console.error = (...args) => logged.push(args);
+      try {
+        assert.doesNotThrow(() =>
+          pool.emit(
+            "error",
+            Object.assign(new Error("terminating connection"), {
+              code: "57P01",
+            }),
+          ),
+        );
+        assert.deepEqual(logged, [["BuqFit DB pool error:", "57P01"]]);
+      } finally {
+        console.error = originalConsoleError;
+      }
+    } finally {
+      await pool.end();
+    }
   });
 });

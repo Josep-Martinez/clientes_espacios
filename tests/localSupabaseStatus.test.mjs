@@ -23,7 +23,7 @@ test("requireLoopbackUrl admite solo hosts de loopback", () => {
   assert.throws(
     () =>
       requireLoopbackUrl(
-        "https://bookfit.example.supabase.co",
+        "https://buqfit.example.supabase.co",
         "La URL de Supabase",
       ),
     /loopback/,

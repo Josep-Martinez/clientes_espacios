@@ -20,7 +20,7 @@ if (apiUrl.protocol !== "http:") {
   throw new Error("La URL de Supabase local debe usar HTTP.");
 }
 
-const email = `bookfit-auth-${randomUUID()}@example.test`;
+const email = `buqfit-auth-${randomUUID()}@example.test`;
 const password = `Bf-${randomUUID()}`;
 let userId;
 
@@ -111,11 +111,11 @@ try {
   }
 
   const privateSchema = await request("/rest/v1/actors?select=id", {
-    headers: { "Accept-Profile": "bookfit" },
+    headers: { "Accept-Profile": "buqfit" },
   });
   if (privateSchema.status !== 406) {
     throw new Error(
-      `La API no rechazó el esquema privado bookfit como se esperaba (HTTP ${privateSchema.status}).`,
+      `La API no rechazó el esquema privado buqfit como se esperaba (HTTP ${privateSchema.status}).`,
     );
   }
 
@@ -133,5 +133,5 @@ try {
 }
 
 process.stdout.write(
-  "Auth local pasó: registro, inicio/cierre de sesión, clave pública y esquema BookFit privado. Usuario temporal eliminado.\n",
+  "Auth local pasó: registro, inicio/cierre de sesión, clave pública y esquema BuqFit privado. Usuario temporal eliminado.\n",
 );

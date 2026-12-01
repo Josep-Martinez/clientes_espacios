@@ -1,6 +1,6 @@
-# BookFit · Guía para desplegar con Supabase en producción
+# BuqFit · Guía para desplegar con Supabase en producción
 
-Esta guía se aplica cuando exista un proyecto Supabase Cloud para BookFit. El repositorio actual desarrolla contra un PostgreSQL local, y GitHub Actions levanta su propia base temporal para cada PR. La validación se mantiene separada del futuro despliegue. La [PR #6](https://github.com/Josep-Martinez/clientes_espacios/pull/6) recoge los cambios que prepararon este flujo.
+Esta guía se aplica cuando exista un proyecto Supabase Cloud para BuqFit. El repositorio actual desarrolla contra un PostgreSQL local, y GitHub Actions levanta su propia base temporal para cada PR. La validación se mantiene separada del futuro despliegue. La [PR #6](https://github.com/Josep-Martinez/clientes_espacios/pull/6) recoge los cambios que prepararon este flujo.
 
 ## 1. Elegir los entornos
 
@@ -18,18 +18,18 @@ Para un primer lanzamiento sencillo basta con local, CI y producción. Valora st
 1. Crea un proyecto dedicado a producción en la organización adecuada. Elige región cerca del servidor de la API y registra el identificador del proyecto. Comprueba quién puede administrar el proyecto y recuperar el acceso.
 2. Comprueba qué copias y opciones de restauración ofrece el plan elegido. Decide cuántos datos se pueden perder y cuánto tiempo puede estar parada la app. Ensaya una restauración en una instancia separada antes de admitir datos reales.
 3. Desde el alojamiento de Fastify, verifica conectividad hacia PostgreSQL y TLS con validación de certificado. Elige conexión directa o pooler según la red, el modelo de ejecución y el presupuesto de conexiones. Verifica también el acceso del runner de despliegue. Consulta la [guía de conexión a PostgreSQL](https://supabase.com/docs/guides/database/connecting-to-postgres).
-4. Revisa el historial de migraciones de `supabase/migrations/` antes del primer despliegue. En especial, comprueba el soporte de las extensiones, la creación de `bookfit_runtime` y el permiso `CONNECT` que la migración inicial concede sobre la base `postgres`. Si el proyecto elegido ya contiene tablas o migraciones, compara ambos historiales antes de aplicar cambios. Para el primer lanzamiento, un proyecto vacío evita ese problema.
-5. Mantén `bookfit` fuera de los esquemas expuestos por la Data API. La aplicación accede por Fastify y PostgreSQL. Si más adelante se expone una tabla al navegador, añade y prueba RLS y los permisos de cada rol antes de publicarla.
+4. Revisa el historial de migraciones de `supabase/migrations/` antes del primer despliegue. En especial, comprueba el soporte de las extensiones, la creación de `buqfit_runtime` y el permiso `CONNECT` que la migración inicial concede sobre la base `postgres`. Si el proyecto elegido ya contiene tablas o migraciones, compara ambos historiales antes de aplicar cambios. Para el primer lanzamiento, un proyecto vacío evita ese problema.
+5. Mantén `buqfit` fuera de los esquemas expuestos por la Data API. La aplicación accede por Fastify y PostgreSQL. Si más adelante se expone una tabla al navegador, añade y prueba RLS y los permisos de cada rol antes de publicarla.
 
 ## 3. Preparar Fastify, la web y Auth
 
-Crear el proyecto Cloud habilita la infraestructura. Para que BookFit esté listo para usuarios reales, hay que completar estos pasos de aplicación:
+Crear el proyecto Cloud habilita la infraestructura. Para que BuqFit esté listo para usuarios reales, hay que completar estos pasos de aplicación:
 
 - **Arranque de producción.** El backend actual solo permite que `API_HOST` sea loopback. Elige un proxy en el mismo host o adapta el binding al alojamiento elegido. Define un comando de arranque de producción y verifica que el artefacto de la API esté disponible. `pnpm build` compila la web y comprueba TypeScript, pero no crea un ejecutable de Fastify.
 - **Web y API.** Sirve el build de la web y configura HTTPS, el enrutado de `/api` y `APP_ORIGINS` con los orígenes reales. Si web y API usan dominios diferentes, valida CORS, cookies, CSRF y HTTPS en ese diseño.
-- **Modo de producción.** Configura `NODE_ENV=production`, `BOOKFIT_DEV_PROFILES=false` y `BOOKFIT_PAYMENT_MODE=disabled`. El modo de pago real requiere una implementación aparte. Verifica que los perfiles de demo y pagos falsos estén inaccesibles.
-- **Auth real.** La prueba actual de Supabase Auth es independiente del login de BookFit. Integra Auth con Fastify y la vinculación de identidades a actores de BookFit. Configura dominio de la app, URLs de retorno permitidas y correo de producción. Prueba alta, inicio y cierre de sesión, recuperación de contraseña y permisos de clientes, profesionales y gestores.
-- **Conexión de ejecución.** Configura una credencial propia para `bookfit_runtime` después de crearlo mediante las migraciones. Prueba que la API puede leer y escribir lo necesario y que el rol carece de permisos de administración. El script `pnpm local:env` es exclusivo del desarrollo local.
+- **Modo de producción.** Configura `NODE_ENV=production`, `BUQFIT_DEV_PROFILES=false` y `BUQFIT_PAYMENT_MODE=disabled`. El modo de pago real requiere una implementación aparte. Verifica que los perfiles de demo y pagos falsos estén inaccesibles.
+- **Auth real.** La prueba actual de Supabase Auth es independiente del login de BuqFit. Integra Auth con Fastify y la vinculación de identidades a actores de BuqFit. Configura dominio de la app, URLs de retorno permitidas y correo de producción. Prueba alta, inicio y cierre de sesión, recuperación de contraseña y permisos de clientes, profesionales y gestores.
+- **Conexión de ejecución.** Configura una credencial propia para `buqfit_runtime` después de crearlo mediante las migraciones. Prueba que la API puede leer y escribir lo necesario y que el rol carece de permisos de administración. El script `pnpm local:env` es exclusivo del desarrollo local.
 
 ## 4. Guardar credenciales en el lugar adecuado
 
@@ -82,7 +82,7 @@ Consulta [copias de seguridad y restauración en Supabase](https://supabase.com/
 ## Antes de abrir producción
 
 - [ ] Proyecto y alojamiento definidos, con conectividad y TLS probados.
-- [ ] Permisos y credenciales separados, con el esquema de BookFit privado.
+- [ ] Permisos y credenciales separados, con el esquema de BuqFit privado.
 - [ ] Auth real y recorridos críticos probados. Perfiles semilla y pagos falsos desactivados.
 - [ ] Copias configuradas y restauración probada. Responsables y procedimiento de fallo documentados.
 - [ ] GitHub confirma `quality` en el PR. El workflow de producción opera solo sobre `main`, con migraciones antes del despliegue de la app.

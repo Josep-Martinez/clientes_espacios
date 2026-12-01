@@ -8,7 +8,7 @@ import {
 } from "./lib/localSupabaseStatus.mjs";
 
 const { Client } = pg;
-const databaseName = `bookfit_test_${process.pid}_${randomBytes(4).toString("hex")}`;
+const databaseName = `buqfit_test_${process.pid}_${randomBytes(4).toString("hex")}`;
 const quotedDatabaseName = `"${databaseName}"`;
 let created = false;
 let currentStep = "leer la configuración local";
@@ -60,11 +60,11 @@ async function applySchema() {
     !["postgres:", "postgresql:"].includes(runtime.protocol) ||
     runtime.hostname !== admin.hostname ||
     runtime.port !== admin.port ||
-    decodeURIComponent(runtime.username) !== "bookfit_runtime" ||
+    decodeURIComponent(runtime.username) !== "buqfit_runtime" ||
     runtime.pathname.replace(/^\//, "") !== "postgres"
   ) {
     throw new Error(
-      "DATABASE_URL debe usar el rol bookfit_runtime de la instancia local.",
+      "DATABASE_URL debe usar el rol buqfit_runtime de la instancia local.",
     );
   }
 
@@ -103,7 +103,7 @@ async function applySchema() {
     currentStep = "aplicar las semillas versionadas";
     await migrationClient.query(await readFile("supabase/seed.sql", "utf8"));
     await migrationClient.query(
-      `GRANT CONNECT ON DATABASE ${quotedDatabaseName} TO bookfit_runtime`,
+      `GRANT CONNECT ON DATABASE ${quotedDatabaseName} TO buqfit_runtime`,
     );
   } finally {
     await migrationClient.end();
@@ -144,13 +144,13 @@ try {
       "--disable-warning=ExperimentalWarning",
       "--experimental-strip-types",
       "--test",
-      "tests/integration/bookfit-api.test.mjs",
+      "tests/integration/buqfit-api.test.mjs",
     ],
     {
       cwd: process.cwd(),
       env: {
         ...process.env,
-        BOOKFIT_TEST_DATABASE_URL: testUrl,
+        BUQFIT_TEST_DATABASE_URL: testUrl,
       },
       stdio: "inherit",
     },

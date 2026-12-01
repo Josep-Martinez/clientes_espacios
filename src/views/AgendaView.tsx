@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  bookfitApi,
+  buqfitApi,
   type AgendaEvent,
-  type BookFitActor,
-} from "../api/bookfit.ts";
+  type BuqFitActor,
+} from "../api/buqfit.ts";
 import {
   getCalendarMonthGrid,
   getCalendarPeriodRange,
@@ -13,6 +13,9 @@ import {
   type CalendarDateRange,
   type CalendarViewMode,
 } from "../domain/calendar.ts";
+import { AgendaTimeGrid } from "./AgendaTimeGrid.tsx";
+import { useI18n } from "../i18n/index.tsx";
+import type { MessageKey } from "../i18n/messages.ts";
 
 type AgendaFeedback = {
   kind: "success" | "error" | "info";
@@ -20,14 +23,12 @@ type AgendaFeedback = {
 } | null;
 
 type AgendaViewProps = {
-  actor: BookFitActor;
+  actor: BuqFitActor;
   agenda: AgendaEvent[];
   onLoadRange: (from: string, to: string) => Promise<void>;
   onRefresh: (range?: CalendarDateRange) => Promise<void>;
   onFeedback: (feedback: AgendaFeedback) => void;
 };
-
-const WEEKDAYS = ["L", "M", "X", "J", "V", "S", "D"];
 
 function localDate(value: string): Date {
   return new Date(`${value}T12:00:00`);
@@ -36,16 +37,23 @@ function localDate(value: string): Date {
 function formatCalendarDate(
   value: string,
   options: Intl.DateTimeFormatOptions,
+  language: "es" | "en",
 ): string {
-  return new Intl.DateTimeFormat("es-ES", options).format(localDate(value));
+  return new Intl.DateTimeFormat(
+    language === "en" ? "en-GB" : "es-ES",
+    options,
+  ).format(localDate(value));
 }
 
-function statusLabel(status: AgendaEvent["status"]): string {
+function statusLabel(
+  status: AgendaEvent["status"],
+  t: (key: MessageKey) => string,
+): string {
   return status === "confirmed"
-    ? "Confirmada"
+    ? t("Confirmada")
     : status === "cancelled"
-      ? "Cancelada"
-      : "Pendiente";
+      ? t("Cancelada")
+      : t("Pendiente");
 }
 
 function eventKey(event: AgendaEvent): string {
@@ -59,6 +67,8 @@ export function AgendaView({
   onRefresh,
   onFeedback,
 }: AgendaViewProps) {
+  const { language, t, formatTime, formatNumber, errorMessage } = useI18n();
+  const english = language === "en";
   const today = toLocalDateKey(new Date());
   const [selectedDate, setSelectedDate] = useState(today);
   const [viewMode, setViewMode] = useState<CalendarViewMode>("month");
@@ -68,11 +78,20 @@ export function AgendaView({
     kind: "client" | "space_manager";
   } | null>(null);
   const [body, setBody] = useState("");
+  const [reviewBody, setReviewBody] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewingOccurrenceId, setReviewingOccurrenceId] = useState<
+    string | null
+  >(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rangeLoading, setRangeLoading] = useState(false);
 
   const calendarRange = useMemo(
-    () => getCalendarPeriodRange(viewMode, selectedDate),
+    () =>
+      getCalendarPeriodRange(
+        viewMode === "day" ? "week" : viewMode,
+        selectedDate,
+      ),
     [selectedDate, viewMode],
   );
   const sortedEvents = useMemo(
@@ -109,23 +128,35 @@ export function AgendaView({
   ).length;
   const periodTitle =
     viewMode === "month"
-      ? formatCalendarDate(selectedDate, { month: "long", year: "numeric" })
+      ? formatCalendarDate(
+          selectedDate,
+          { month: "long", year: "numeric" },
+          language,
+        )
       : viewMode === "day"
-        ? formatCalendarDate(selectedDate, {
-            weekday: "long",
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          })
-        : `${formatCalendarDate(weekDays[0].date, { day: "numeric", month: "short" })} – ${formatCalendarDate(weekDays[6].date, { day: "numeric", month: "short", year: "numeric" })}`;
+        ? formatCalendarDate(
+            selectedDate,
+            {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            },
+            language,
+          )
+        : `${formatCalendarDate(weekDays[0].date, { day: "numeric", month: "short" }, language)} – ${formatCalendarDate(weekDays[6].date, { day: "numeric", month: "short", year: "numeric" }, language)}`;
   const periodName =
-    viewMode === "month" ? "Mes" : viewMode === "week" ? "Semana" : "Día";
+    viewMode === "month"
+      ? t("Mes")
+      : viewMode === "week"
+        ? t("Semana")
+        : t("Día");
   const calendarLabel =
     viewMode === "month"
-      ? "Calendario mensual"
+      ? t("Calendario mensual")
       : viewMode === "week"
-        ? "Calendario semanal"
-        : "Calendario del día";
+        ? t("Calendario semanal")
+        : t("Calendario del día");
   const canSendRequest = actor.roles.includes("professional");
 
   useEffect(() => {
@@ -136,10 +167,10 @@ export function AgendaView({
         if (active) {
           onFeedback({
             kind: "error",
-            message:
-              error instanceof Error
-                ? error.message
-                : "No se pudo cargar esta parte de la agenda.",
+            message: errorMessage(
+              error,
+              "No se pudo cargar esta parte de la agenda.",
+            ),
           });
         }
       })
@@ -180,11 +211,15 @@ export function AgendaView({
   async function cancel(event: AgendaEvent): Promise<void> {
     if (
       !window.confirm(
-        `¿Cancelar solo la sesión del ${formatCalendarDate(event.date, {
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-        })}?`,
+        `¿Cancelar solo la sesión del ${formatCalendarDate(
+          event.date,
+          {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+          },
+          language,
+        )}?`,
       )
     ) {
       return;
@@ -192,18 +227,18 @@ export function AgendaView({
 
     setBusyId(event.occurrenceId);
     try {
-      await bookfitApi.post(`/occurrences/${event.occurrenceId}/cancel`, {});
+      await buqfitApi.post(`/occurrences/${event.occurrenceId}/cancel`, {});
       onFeedback({
         kind: "success",
-        message:
+        message: t(
           "Se canceló esa fecha. Las demás sesiones de la serie permanecen.",
+        ),
       });
       await onRefresh(calendarRange);
     } catch (error) {
       onFeedback({
         kind: "error",
-        message:
-          error instanceof Error ? error.message : "No se pudo cancelar.",
+        message: errorMessage(error, "No se pudo cancelar."),
       });
     } finally {
       setBusyId(null);
@@ -214,15 +249,16 @@ export function AgendaView({
     if (!sendingFor) return;
     setBusyId(event.occurrenceId);
     try {
-      await bookfitApi.post("/information-requests", {
+      await buqfitApi.post("/information-requests", {
         bookingOccurrenceId: sendingFor.occurrenceId,
         recipientKind: sendingFor.kind,
         body: body.trim(),
       });
       onFeedback({
         kind: "success",
-        message:
+        message: t(
           "Solicitud enviada. El destinatario podrá leerla desde Solicitudes.",
+        ),
       });
       setSendingFor(null);
       setBody("");
@@ -230,53 +266,124 @@ export function AgendaView({
     } catch (error) {
       onFeedback({
         kind: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "No se pudo enviar la solicitud.",
+        message: errorMessage(error, "No se pudo enviar la solicitud."),
       });
     } finally {
       setBusyId(null);
     }
   }
 
-  function renderEventButton(event: AgendaEvent, style: "month" | "week") {
+  async function sendReview(event: AgendaEvent): Promise<void> {
+    setBusyId(event.occurrenceId);
+    try {
+      await buqfitApi.post("/reviews", {
+        bookingOccurrenceId: event.occurrenceId,
+        rating: reviewRating,
+        body: reviewBody.trim(),
+      });
+      onFeedback({
+        kind: "success",
+        message: t(
+          "Gracias. Tu reseña se ha publicado con la reserva verificada.",
+        ),
+      });
+      setReviewingOccurrenceId(null);
+      setReviewBody("");
+      await onRefresh(calendarRange);
+    } catch (error) {
+      onFeedback({
+        kind: "error",
+        message: errorMessage(error, "No se pudo publicar la reseña."),
+      });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function renderEventButton(event: AgendaEvent) {
     const counterpart =
       event.clientActorId === actor.actorId
         ? event.professionalName
         : event.clientName;
     const selectedClass =
       eventKey(event) === selectedEventKey ? " is-event-selected" : "";
-    const label = `${formatTime(event.start)}, ${counterpart}, ${event.serviceName}, ${statusLabel(event.status)}`;
-
-    if (style === "month") {
-      return (
-        <button
-          aria-label={label}
-          className={`agenda-calendar-event is-${event.status}${selectedClass}`}
-          key={eventKey(event)}
-          onClick={() => selectEvent(event)}
-          title={`${formatTime(event.start)} · ${counterpart}`}
-          type="button"
-        >
-          <span>{formatTime(event.start)}</span>
-          <span>{counterpart}</span>
-        </button>
-      );
-    }
+    const label = `${formatTime(event.start)}, ${counterpart}, ${event.serviceName}, ${statusLabel(event.status, t)}`;
 
     return (
       <button
         aria-label={label}
-        className={`agenda-week-event is-${event.status}${selectedClass}`}
+        className={`agenda-calendar-event is-${event.status}${selectedClass}`}
         key={eventKey(event)}
         onClick={() => selectEvent(event)}
+        title={`${formatTime(event.start)} · ${counterpart}`}
         type="button"
       >
-        <time>{formatTime(event.start)}</time>
-        <strong>{counterpart}</strong>
-        <small>{event.serviceName}</small>
+        <span>{formatTime(event.start)}</span>
+        <span>{counterpart}</span>
       </button>
+    );
+  }
+
+  function selectWeekDate(date: string): void {
+    setSelectedDate(date);
+    setSelectedEventKey(null);
+    setSendingFor(null);
+  }
+
+  function renderMobileWeekStrip() {
+    const locale = english ? "en-GB" : "es-ES";
+
+    return (
+      <nav
+        aria-label={t("Días de la semana")}
+        className="agenda-mobile-week-strip"
+      >
+        {weekDays.map((day) => {
+          const eventCount = eventsByDate.get(day.date)?.length ?? 0;
+          const selected = day.date === selectedDate;
+          const date = localDate(day.date);
+          const weekdayLabel = new Intl.DateTimeFormat(locale, {
+            weekday: "short",
+          }).format(date);
+          const dateLabel = new Intl.DateTimeFormat(locale, {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+          }).format(date);
+          const reservationLabel =
+            eventCount === 0
+              ? `, ${t("Sin reservas")}`
+              : eventCount === 1
+                ? `, ${t("{count} reserva", { count: 1 })}`
+                : `, ${t("{count} reservas", { count: eventCount })}`;
+          const classes = [
+            "agenda-mobile-week-day",
+            day.isToday ? "is-today" : "",
+            selected ? "is-selected" : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+
+          return (
+            <button
+              aria-label={`${dateLabel}${reservationLabel}`}
+              aria-pressed={selected}
+              className={classes}
+              key={day.date}
+              onClick={() => selectWeekDate(day.date)}
+              type="button"
+            >
+              <span>{weekdayLabel}</span>
+              <strong>{day.day}</strong>
+              {eventCount > 0 && (
+                <small aria-hidden="true">
+                  {eventCount > 9 ? "9+" : formatNumber(eventCount)}
+                </small>
+              )}
+            </button>
+          );
+        })}
+      </nav>
     );
   }
 
@@ -289,18 +396,18 @@ export function AgendaView({
 
   return (
     <section className="bf-page bf-agenda-page">
-      <div className="bf-page-hero">
+      <div className="bf-page-hero agenda-hero">
         <div>
-          <span className="bf-kicker">TU ACTIVIDAD</span>
-          <h1>Mi agenda</h1>
+          <h1>{t("Mi agenda")}</h1>
           <p>
-            Consulta tus reservas en las vistas de mes, semana y día. Selecciona
-            una sesión para ver sus detalles.
+            {t(
+              "Consulta tus reservas en las vistas de mes, semana y día. Selecciona una sesión para ver sus detalles.",
+            )}
           </p>
         </div>
         <div className="agenda-summary-chip">
-          <strong>{confirmedCount}</strong>
-          <span>reservas confirmadas</span>
+          <strong>{formatNumber(confirmedCount)}</strong>
+          <span>{t("reservas confirmadas")}</span>
         </div>
       </div>
 
@@ -308,20 +415,19 @@ export function AgendaView({
         <section className="agenda-calendar-card" aria-label={calendarLabel}>
           <div className="agenda-calendar-toolbar">
             <div>
-              <span className="bf-kicker">CALENDARIO</span>
               <h2>{periodTitle}</h2>
             </div>
             <div className="agenda-calendar-controls">
               <div
                 className="agenda-view-switch"
                 role="group"
-                aria-label="Vista del calendario"
+                aria-label={t("Vista del calendario")}
               >
                 {(
                   [
-                    ["month", "Mes"],
-                    ["week", "Semana"],
-                    ["day", "Día"],
+                    ["month", t("Mes")],
+                    ["week", t("Semana")],
+                    ["day", t("Día")],
                   ] as const
                 ).map(([mode, label]) => (
                   <button
@@ -341,14 +447,17 @@ export function AgendaView({
                 onClick={() => movePeriod(-1)}
                 type="button"
               >
-                <span aria-hidden="true">←</span>
+                <span
+                  className="calendar-chevron is-previous"
+                  aria-hidden="true"
+                />
               </button>
               <button
                 className="agenda-today-button"
                 onClick={goToToday}
                 type="button"
               >
-                Hoy
+                {t("Hoy")}
               </button>
               <button
                 aria-label={`${periodName} siguiente`}
@@ -356,7 +465,7 @@ export function AgendaView({
                 onClick={() => movePeriod(1)}
                 type="button"
               >
-                <span aria-hidden="true">→</span>
+                <span className="calendar-chevron" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -364,9 +473,14 @@ export function AgendaView({
           {viewMode === "month" && (
             <>
               <div className="agenda-weekdays" aria-hidden="true">
-                {WEEKDAYS.map((weekday, index) => (
-                  <span key={`${weekday}-${index}`}>{weekday}</span>
-                ))}
+                {Array.from({ length: 7 }, (_, index) => {
+                  const day = new Date(2024, 0, index + 1, 12);
+                  const label = new Intl.DateTimeFormat(
+                    language === "en" ? "en-GB" : "es-ES",
+                    { weekday: "narrow" },
+                  ).format(day);
+                  return <span key={index}>{label}</span>;
+                })}
               </div>
               <div className="agenda-calendar-grid">
                 {monthDays.map((day) => {
@@ -384,11 +498,15 @@ export function AgendaView({
                   return (
                     <div className={dayClasses} key={day.date}>
                       <button
-                        aria-label={`${formatCalendarDate(day.date, {
-                          weekday: "long",
-                          day: "numeric",
-                          month: "long",
-                        })}${dayEvents.length ? `, ${dayEvents.length} reservas` : ""}`}
+                        aria-label={`${formatCalendarDate(
+                          day.date,
+                          {
+                            weekday: "long",
+                            day: "numeric",
+                            month: "long",
+                          },
+                          language,
+                        )}${dayEvents.length ? `, ${t("{count} reservas", { count: formatNumber(dayEvents.length) })}` : ""}`}
                         aria-pressed={isSelected}
                         className="agenda-day-select"
                         onClick={() => selectDate(day.date)}
@@ -396,16 +514,18 @@ export function AgendaView({
                       >
                         <span>{day.day}</span>
                         {dayEvents.length > 0 && (
-                          <small>{dayEvents.length}</small>
+                          <small>{formatNumber(dayEvents.length)}</small>
                         )}
                       </button>
                       <div className="agenda-day-events">
                         {dayEvents
                           .slice(0, 2)
-                          .map((event) => renderEventButton(event, "month"))}
+                          .map((event) => renderEventButton(event))}
                         {dayEvents.length > 2 && (
                           <span className="agenda-more-events">
-                            +{dayEvents.length - 2} más
+                            {t("+{count} más", {
+                              count: formatNumber(dayEvents.length - 2),
+                            })}
                           </span>
                         )}
                       </div>
@@ -414,125 +534,82 @@ export function AgendaView({
                 })}
               </div>
               <p className="agenda-calendar-caption">
-                Pulsa una fecha para abrir el día; después elige una sesión para
-                ver sus detalles.
+                {t("Selecciona una sesión para consultar sus detalles.")}
               </p>
             </>
           )}
 
+          {viewMode !== "month" && renderMobileWeekStrip()}
+
           {viewMode === "week" && (
-            <div className="agenda-week-grid">
-              {weekDays.map((day) => {
-                const dayEvents = eventsByDate.get(day.date) ?? [];
-                return (
-                  <section
-                    className={`agenda-week-day${day.isToday ? " is-today" : ""}`}
-                    key={day.date}
-                  >
-                    <button
-                      aria-label={`Ver ${formatCalendarDate(day.date, {
-                        weekday: "long",
-                        day: "numeric",
-                        month: "long",
-                      })}`}
-                      aria-pressed={day.date === selectedDate}
-                      className={`agenda-week-day-date${day.date === selectedDate ? " is-selected" : ""}`}
-                      onClick={() => selectDate(day.date)}
-                      type="button"
-                    >
-                      <span>
-                        {formatCalendarDate(day.date, { weekday: "short" })}
-                      </span>
-                      <strong>{day.day}</strong>
-                    </button>
-                    <div className="agenda-week-event-list">
-                      {dayEvents.length ? (
-                        dayEvents.map((event) =>
-                          renderEventButton(event, "week"),
-                        )
-                      ) : (
-                        <span className="agenda-week-empty">Sin reservas</span>
-                      )}
-                    </div>
-                  </section>
-                );
-              })}
-            </div>
+            <>
+              <div className="agenda-week-desktop">
+                <AgendaTimeGrid
+                  actorId={actor.actorId}
+                  days={weekDays}
+                  events={sortedEvents}
+                  mode="week"
+                  onSelectDate={selectDate}
+                  onSelectEvent={selectEvent}
+                  selectedDate={selectedDate}
+                  selectedEventId={selectedEventKey}
+                />
+              </div>
+              <div className="agenda-week-mobile">
+                <AgendaTimeGrid
+                  actorId={actor.actorId}
+                  days={weekDays}
+                  events={sortedEvents}
+                  mode="day"
+                  onSelectDate={selectWeekDate}
+                  onSelectEvent={selectEvent}
+                  selectedDate={selectedDate}
+                  selectedEventId={selectedEventKey}
+                />
+              </div>
+            </>
           )}
 
           {viewMode === "day" && (
-            <div
-              className="agenda-single-day"
-              aria-label={`Sesiones del ${periodTitle}`}
-            >
-              {selectedDayEvents.length ? (
-                selectedDayEvents.map((event) => {
-                  const isSelected =
-                    selectedEvent &&
-                    eventKey(event) === eventKey(selectedEvent);
-                  return (
-                    <button
-                      aria-pressed={Boolean(isSelected)}
-                      className={`agenda-timeline-event${isSelected ? " is-selected" : ""}`}
-                      key={eventKey(event)}
-                      onClick={() => setSelectedEventKey(eventKey(event))}
-                      type="button"
-                    >
-                      <time>
-                        {formatTime(event.start)}–{formatTime(event.end)}
-                      </time>
-                      <span
-                        className="agenda-timeline-line"
-                        aria-hidden="true"
-                      />
-                      <span className="agenda-timeline-copy">
-                        <strong>
-                          {event.clientActorId === actor.actorId
-                            ? event.professionalName
-                            : event.clientName}
-                        </strong>
-                        <small>
-                          {event.serviceName} · {event.professionalName}
-                        </small>
-                      </span>
-                      <span className={`agenda-status-pill is-${event.status}`}>
-                        {statusLabel(event.status)}
-                      </span>
-                    </button>
-                  );
-                })
-              ) : (
-                <div className="agenda-empty-day agenda-empty-day-large">
-                  <strong>Día sin reservas</strong>
-                  <p>
-                    Si se confirma una reserva, aparecerá aquí y en el
-                    calendario.
-                  </p>
-                </div>
-              )}
-            </div>
+            <AgendaTimeGrid
+              actorId={actor.actorId}
+              days={weekDays}
+              events={sortedEvents}
+              mode="day"
+              onSelectDate={selectDate}
+              onSelectEvent={selectEvent}
+              selectedDate={selectedDate}
+              selectedEventId={selectedEventKey}
+            />
           )}
         </section>
 
-        <aside className="agenda-side-panel" aria-label="Detalle de agenda">
+        <aside
+          className="agenda-side-panel"
+          aria-label={t("Detalle de agenda")}
+        >
           <div className="agenda-day-heading">
             <div>
-              <span className="bf-kicker">
-                {selectedDate === today ? "HOY" : "DÍA SELECCIONADO"}
-              </span>
               <h2>
-                {formatCalendarDate(selectedDate, {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                })}
+                {selectedDate === today ? `${t("Hoy")} · ` : ""}
+                {formatCalendarDate(
+                  selectedDate,
+                  {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                  },
+                  language,
+                )}
               </h2>
             </div>
-            <span className="agenda-day-count">{selectedDayEvents.length}</span>
+            <span className="agenda-day-count">
+              {formatNumber(selectedDayEvents.length)}
+            </span>
           </div>
 
           {viewMode !== "day" && selectedDayEvents.length > 0 && (
-            <div className="agenda-day-list" aria-label="Reservas del día">
+            <div className="agenda-day-list" aria-label={t("Reservas del día")}>
               {selectedDayEvents.map((event) => {
                 const isSelected =
                   eventKey(event) === selectedEventKey ||
@@ -558,7 +635,7 @@ export function AgendaView({
                     </span>
                     <span
                       className={`agenda-status-dot is-${event.status}`}
-                      aria-label={statusLabel(event.status)}
+                      aria-label={statusLabel(event.status, t)}
                     />
                   </button>
                 );
@@ -568,8 +645,8 @@ export function AgendaView({
 
           {!selectedDayEvents.length && (
             <div className="agenda-empty-day">
-              <strong>Día sin reservas</strong>
-              <p>Las sesiones confirmadas aparecerán aquí.</p>
+              <strong>{t("Día sin reservas")}</strong>
+              <p>{t("Las sesiones confirmadas aparecerán aquí.")}</p>
             </div>
           )}
 
@@ -582,58 +659,58 @@ export function AgendaView({
                 <span
                   className={`agenda-status-pill is-${selectedEvent.status}`}
                 >
-                  {statusLabel(selectedEvent.status)}
+                  {statusLabel(selectedEvent.status, t)}
                 </span>
                 <span>
                   {selectedEvent.status === "confirmed"
-                    ? "Reserva guardada"
+                    ? t("Reserva guardada")
                     : selectedEvent.status === "cancelled"
-                      ? "Cancelada en esta fecha"
-                      : "Pendiente"}
+                      ? t("Cancelada en esta fecha")
+                      : t("Pendiente")}
                 </span>
               </div>
               <h3 id="agenda-event-title">{selectedEvent.serviceName}</h3>
               <dl className="agenda-detail-list">
                 <div>
-                  <dt>Cliente</dt>
+                  <dt>{t("Cliente")}</dt>
                   <dd>{selectedEvent.clientName}</dd>
                 </div>
                 <div>
-                  <dt>Profesional</dt>
+                  <dt>{t("Profesional")}</dt>
                   <dd>{selectedEvent.professionalName}</dd>
                 </div>
                 <div>
-                  <dt>Horario</dt>
+                  <dt>{t("Horario")}</dt>
                   <dd>
                     {formatTime(selectedEvent.start)}–
                     {formatTime(selectedEvent.end)}
                   </dd>
                 </div>
                 <div>
-                  <dt>Lugar</dt>
+                  <dt>{t("Lugar")}</dt>
                   <dd>
                     {selectedEvent.spaceName ??
                       (selectedEvent.mode === "online"
-                        ? "En línea"
+                        ? t("En línea")
                         : selectedEvent.mode === "home"
-                          ? "A domicilio"
-                          : "Por confirmar")}
+                          ? t("A domicilio")
+                          : t("Por confirmar"))}
                   </dd>
                 </div>
                 <div>
-                  <dt>Plazas</dt>
-                  <dd>{selectedEvent.seats}</dd>
+                  <dt>{t("Plazas")}</dt>
+                  <dd>{formatNumber(selectedEvent.seats)}</dd>
                 </div>
                 <div>
-                  <dt>Modalidad</dt>
+                  <dt>{t("Modalidad")}</dt>
                   <dd>
                     {selectedEvent.mode === "room"
-                      ? "Sala"
+                      ? t("Sala")
                       : selectedEvent.mode === "gym"
-                        ? "Gimnasio"
+                        ? t("Gimnasio")
                         : selectedEvent.mode === "home"
-                          ? "A domicilio"
-                          : "En línea"}
+                          ? t("A domicilio")
+                          : t("En línea")}
                   </dd>
                 </div>
               </dl>
@@ -646,7 +723,25 @@ export function AgendaView({
                     onClick={() => void cancel(selectedEvent)}
                     type="button"
                   >
-                    Cancelar esta fecha
+                    {t("Cancelar esta fecha")}
+                  </button>
+                )}
+                {isClientOwner && selectedEvent.hasReview && (
+                  <p className="bf-inline-notice" role="status">
+                    {t("Ya has valorado esta sesión.")}
+                  </p>
+                )}
+                {isClientOwner && selectedEvent.canReview && (
+                  <button
+                    className="bf-button bf-button-outline bf-small"
+                    onClick={() => {
+                      setReviewingOccurrenceId(selectedEvent.occurrenceId);
+                      setReviewRating(5);
+                      setReviewBody("");
+                    }}
+                    type="button"
+                  >
+                    {t("Escribir reseña")}
                   </button>
                 )}
                 {canSendRequest &&
@@ -664,7 +759,7 @@ export function AgendaView({
                         }}
                         type="button"
                       >
-                        Solicitar información al cliente
+                        {t("Solicitar información al cliente")}
                       </button>
                       {selectedEvent.spaceId && (
                         <button
@@ -678,15 +773,89 @@ export function AgendaView({
                           }}
                           type="button"
                         >
-                          Solicitar al gestor del espacio
+                          {t("Solicitar al gestor del espacio")}
                         </button>
                       )}
                     </>
                   )}
                 {rangeLoading && (
-                  <p role="status">Actualizando las reservas visibles…</p>
+                  <p role="status">
+                    {t("Actualizando las reservas visibles…")}
+                  </p>
                 )}
               </div>
+
+              {reviewingOccurrenceId === selectedEvent.occurrenceId && (
+                <form
+                  className="bf-request-composer bf-review-composer"
+                  onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                    event.preventDefault();
+                    void sendReview(selectedEvent);
+                  }}
+                >
+                  <label
+                    htmlFor={`bf-review-rating-${selectedEvent.occurrenceId}`}
+                  >
+                    {t("Puntuación")}
+                  </label>
+                  <select
+                    id={`bf-review-rating-${selectedEvent.occurrenceId}`}
+                    onChange={(event) =>
+                      setReviewRating(Number(event.currentTarget.value))
+                    }
+                    value={reviewRating}
+                  >
+                    {[5, 4, 3, 2, 1].map((rating) => (
+                      <option key={rating} value={rating}>
+                        {formatNumber(rating)}{" "}
+                        {rating === 1 ? t("estrella") : t("estrellas")}
+                      </option>
+                    ))}
+                  </select>
+                  <label
+                    htmlFor={`bf-review-body-${selectedEvent.occurrenceId}`}
+                  >
+                    {t("Cuéntale a otras personas cómo fue la sesión")}
+                  </label>
+                  <textarea
+                    id={`bf-review-body-${selectedEvent.occurrenceId}`}
+                    maxLength={1200}
+                    minLength={10}
+                    onChange={(event) =>
+                      setReviewBody(event.currentTarget.value)
+                    }
+                    placeholder={t("Comparte una opinión útil y respetuosa…")}
+                    required
+                    value={reviewBody}
+                  />
+                  <div className="bf-request-actions">
+                    <small>
+                      {t(
+                        "Se mostrará como “Cliente verificado”, sin publicar tu nombre.",
+                      )}
+                    </small>
+                    <button
+                      className="bf-button bf-button-primary bf-small"
+                      disabled={
+                        busyId === selectedEvent.occurrenceId ||
+                        reviewBody.trim().length < 10
+                      }
+                      type="submit"
+                    >
+                      {busyId === selectedEvent.occurrenceId
+                        ? t("Publicando…")
+                        : t("Publicar reseña")}
+                    </button>
+                    <button
+                      className="bf-link-button"
+                      onClick={() => setReviewingOccurrenceId(null)}
+                      type="button"
+                    >
+                      {t("Cancelar")}
+                    </button>
+                  </div>
+                </form>
+              )}
 
               {sendingFor?.occurrenceId === selectedEvent.occurrenceId && (
                 <form
@@ -697,23 +866,31 @@ export function AgendaView({
                   }}
                 >
                   <label htmlFor={`bf-request-${selectedEvent.occurrenceId}`}>
-                    Solicitud para{" "}
+                    {t("Solicitud para")}{" "}
                     {sendingFor.kind === "client"
                       ? selectedEvent.clientName
-                      : "el gestor del espacio"}
+                      : t("el gestor del espacio")}
                   </label>
                   <textarea
                     id={`bf-request-${selectedEvent.occurrenceId}`}
                     maxLength={1200}
                     minLength={1}
                     onChange={(event) => setBody(event.currentTarget.value)}
-                    placeholder="Escribe la información concreta que necesitas…"
+                    placeholder={t(
+                      "Escribe la información concreta que necesitas…",
+                    )}
                     required
                     value={body}
                   />
                   <div className="bf-request-actions">
                     <small>
-                      {body.length}/1200 · solicitud unidireccional, sin chat
+                      {t(
+                        "{count}/{limit} · solicitud unidireccional, sin chat",
+                        {
+                          count: formatNumber(body.length),
+                          limit: formatNumber(1200),
+                        },
+                      )}
                     </small>
                     <button
                       className="bf-button bf-button-primary bf-small"
@@ -722,14 +899,14 @@ export function AgendaView({
                       }
                       type="submit"
                     >
-                      Enviar solicitud
+                      {t("Enviar solicitud")}
                     </button>
                     <button
                       className="bf-link-button"
                       onClick={() => setSendingFor(null)}
                       type="button"
                     >
-                      Cancelar
+                      {t("Cancelar")}
                     </button>
                   </div>
                 </form>
@@ -738,20 +915,10 @@ export function AgendaView({
           )}
 
           {rangeLoading && !selectedEvent && (
-            <p role="status">Cargando reservas de este periodo…</p>
+            <p role="status">{t("Cargando reservas de este periodo…")}</p>
           )}
         </aside>
       </div>
     </section>
   );
-}
-
-function formatTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value.slice(0, 5);
-  return new Intl.DateTimeFormat("es-ES", {
-    timeZone: "Europe/Madrid",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
 }

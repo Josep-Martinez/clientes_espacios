@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 
-const networkName = "bookfit-local";
+const networkName = "buqfit-local";
 const pnpmCommand = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 const inspect = spawnSync("docker", ["network", "inspect", networkName], {
   encoding: "utf8",
@@ -23,7 +23,7 @@ if (inspect.status !== 0) {
   );
   if (created.status !== 0) {
     process.stderr.write(
-      `No se pudo preparar la red Docker local de BookFit: ${created.stderr.trim()}\n`,
+      `No se pudo preparar la red Docker local de BuqFit: ${created.stderr.trim()}\n`,
     );
     process.exit(created.status ?? 1);
   }

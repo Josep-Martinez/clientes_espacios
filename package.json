@@ -1,5 +1,5 @@
 {
-  "name": "bookfit-marketplace-local",
+  "name": "buqfit-marketplace-local",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -7,10 +7,16 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:web": "vite --host 127.0.0.1",
-    "dev:api": "tsx watch server/index.ts",
+    "dev:api": "tsx watch --include .env.local server/index.ts",
     "start:api": "tsx server/index.ts",
     "local:start": "node scripts/start-local-supabase.mjs",
     "local:env": "node scripts/write-local-env.mjs",
+    "local:calendar:refresh": "node scripts/refresh-local-calendar-seed.mjs",
+    "db:start": "node scripts/start-local-supabase.mjs",
+    "db:stop": "pnpm exec supabase stop",
+    "db:reset": "pnpm exec supabase db reset --local && pnpm local:env",
+    "db:types": "node scripts/generate-supabase-types.mjs",
+    "db:types:check": "node scripts/generate-supabase-types.mjs --check",
     "supabase:types": "node scripts/generate-supabase-types.mjs",
     "supabase:types:check": "node scripts/generate-supabase-types.mjs --check",
     "format:check": "prettier --check .",
@@ -20,10 +26,11 @@
     "quality:check": "node scripts/quality-check.mjs",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json",
+    "i18n:check": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/i18n.test.mjs",
     "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/*.test.mjs",
     "test:integration": "node scripts/run-integration-tests.mjs",
     "test:auth:local": "node scripts/test-local-auth.mjs",
-    "test:db": "supabase test db --local --network-id ${BOOKFIT_SUPABASE_NETWORK:-bookfit-local}",
+    "test:db": "supabase test db --local --network-id ${BUQFIT_SUPABASE_NETWORK:-buqfit-local}",
     "test:coverage": "node --disable-warning=ExperimentalWarning --experimental-strip-types --experimental-test-coverage --test-coverage-include='src/domain/**/*.ts' --test tests/*.test.mjs"
   },
   "dependencies": {
@@ -35,12 +42,12 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@secretlint/secretlint-rule-preset-recommend": "^13.1.0",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@types/pg": "8.23.1",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "globals": "^17.14.0",
     "prettier": "^3.10.1",
     "secretlint": "^14.1.0",
@@ -48,6 +55,6 @@
     "tsx": "4.23.15",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.74.0",
-    "vite": "^7.3.7"
+    "vite": "^7.3.8"
   }
 }
