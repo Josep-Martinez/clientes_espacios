@@ -98,7 +98,7 @@ pnpm dev
 Abre <http://127.0.0.1:5173>. Para detener la aplicación, usa `Ctrl+C`. Para detener Supabase sin borrar los datos y volver a arrancarlo, ejecuta:
 
 ```bash
-pnpm exec supabase stop
+pnpm db:stop
 pnpm local:start
 pnpm dev
 ```
