@@ -1447,8 +1447,7 @@ test(
         );
         assert.ok(
           publicProfessional.spaces.some(
-            (space) =>
-              space.id === "50000000-0000-4000-8000-000000000005",
+            (space) => space.id === "50000000-0000-4000-8000-000000000005",
           ),
         );
         assert.ok(
