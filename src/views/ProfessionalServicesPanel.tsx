@@ -70,7 +70,10 @@ const copy = {
     equipmentHint: "Separa los elementos con comas.",
     scope: "Profesión regulada aplicable",
     scopeHint:
-      "BuqFit relaciona este servicio con las titulaciones habilitantes del territorio seleccionado.",
+      "BuqFit relaciona este servicio con los requisitos habilitantes de la Comunitat Valenciana.",
+    territory: "Territorio de aplicación",
+    territoryName: "Comunitat Valenciana",
+    enabling: "Cualificación habilitante",
     preparation: "Qué traer o preparar",
     preparationHint: "Este texto se mostrará antes de reservar.",
     cancellation: "Antelación mínima para cancelar (horas)",
@@ -110,7 +113,10 @@ const copy = {
     equipmentHint: "Separate items with commas.",
     scope: "Applicable regulated profession",
     scopeHint:
-      "BuqFit links the service to the enabling qualifications for its territory.",
+      "BuqFit links this service to the enabling requirements in the Valencian Community.",
+    territory: "Applicable territory",
+    territoryName: "Valencian Community",
+    enabling: "Enabling qualification",
     preparation: "What to bring or prepare",
     preparationHint: "Clients will see this before booking.",
     cancellation: "Minimum cancellation notice (hours)",
@@ -345,6 +351,7 @@ export function ProfessionalServicesPanel({
               <div className="bf-managed-service-copy">
                 <strong>{service.name}</strong>
                 <span>{service.category} · {service.durationMinutes} min</span>
+                <small>{service.qualificationProfessionName}</small>
                 {service.description && <p>{service.description}</p>}
               </div>
               <div className="bf-managed-service-price">
@@ -547,6 +554,10 @@ export function ProfessionalServicesPanel({
                 ))}
               </select>
               <small>{labels.scopeHint}</small>
+            </div>
+            <div className="bf-field">
+              <span className="bf-field-label">{labels.territory}</span>
+              <div className="bf-readonly-value">{labels.territoryName}</div>
             </div>
           </div>
           <div className="bf-field">

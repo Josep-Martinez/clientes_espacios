@@ -27,6 +27,8 @@ type ServiceRecord = Pick<
   | "required_equipment"
   | "group_capacity"
   | "class_activity"
+  | "qualification_scope_code"
+  | "territory_code"
   | "preparation_notes"
   | "cancellation_notice_hours"
   | "reschedule_notice_hours"
@@ -35,6 +37,7 @@ type ServiceRecord = Pick<
   professional_headline: string;
   professional_zone: string;
   professional_rating: string | number;
+  qualification_profession_name: string;
 };
 
 type ProfessionalRecord = Omit<
@@ -145,9 +148,15 @@ export async function getCatalog(
               p.public_zone AS professional_zone,p.rating AS professional_rating,
               s.name,s.category,s.description,s.service_format,s.duration_minutes,s.price_cents,
               s.modalities,s.required_equipment,s.group_capacity,s.class_activity,
+              s.qualification_scope_code,s.territory_code,
+              COALESCE(rule.profession_name,s.qualification_scope_code) AS qualification_profession_name,
               s.preparation_notes,s.cancellation_notice_hours,s.reschedule_notice_hours
          FROM buqfit.services s JOIN buqfit.professionals p ON p.id=s.professional_id
          JOIN buqfit.actors a ON a.id=p.actor_id
+         LEFT JOIN buqfit.professional_qualification_rules rule
+           ON rule.territory_code=s.territory_code
+          AND rule.qualification_scope_code=s.qualification_scope_code
+          AND rule.is_active
         WHERE buqfit.is_service_eligible(s.id)
           AND ($1::text IS NULL OR concat_ws(' ',s.name,s.category,s.description,a.display_name) ILIKE $1)
         ORDER BY s.name LIMIT 100`,
@@ -165,10 +174,12 @@ export async function getCatalog(
         kind: "enabling" | "complementary";
         title: string;
         profession_name: string | null;
+        qualification_scope_code: string | null;
+        territory_code: string;
         status: "declared" | "verified" | "example";
         declaration_date: string | null;
       }>(
-        `SELECT c.professional_id,c.credential_kind AS kind,
+        `SELECT c.professional_id,c.credential_kind AS kind,c.qualification_scope_code,c.territory_code,
               COALESCE(r.qualification_name,c.title) AS title,r.profession_name,
               CASE WHEN c.review_note LIKE 'Revisión de ejemplo%' THEN 'example'
                    WHEN c.status='verified' THEN 'verified'
@@ -300,6 +311,8 @@ export async function getCatalog(
         kind: credential.kind,
         title: credential.title,
         professionName: credential.profession_name,
+        qualificationScopeCode: credential.qualification_scope_code,
+        territoryCode: credential.territory_code,
         status: credential.status,
         declarationDate: credential.declaration_date,
       })),
@@ -329,6 +342,9 @@ export async function getCatalog(
       requiredEquipment: row.required_equipment,
       groupCapacity: row.group_capacity,
       classActivity: row.class_activity,
+      qualificationScopeCode: row.qualification_scope_code,
+      qualificationProfessionName: row.qualification_profession_name,
+      territoryCode: row.territory_code,
       preparationNotes: row.preparation_notes,
       cancellationNoticeHours: row.cancellation_notice_hours,
       rescheduleNoticeHours: row.reschedule_notice_hours,

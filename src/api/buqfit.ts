@@ -97,6 +97,8 @@ export interface ProfessionalService {
   groupCapacity: number | null;
   classActivity: string | null;
   qualificationScopeCode: string;
+  qualificationProfessionName: string;
+  territoryCode: string;
   preparationNotes: string;
   cancellationNoticeHours: number;
   rescheduleNoticeHours: number;
@@ -106,6 +108,8 @@ export interface PublicCredential {
   kind: "enabling" | "complementary";
   title: string;
   professionName: string | null;
+  qualificationScopeCode: string | null;
+  territoryCode: string;
   status: "declared" | "verified" | "example";
   declarationDate: string | null;
 }
@@ -128,6 +132,9 @@ export interface Service {
   requiredEquipment: string[];
   groupCapacity: number | null;
   classActivity: string | null;
+  qualificationScopeCode: string;
+  qualificationProfessionName: string;
+  territoryCode: string;
   preparationNotes: string;
   cancellationNoticeHours: number;
   rescheduleNoticeHours: number;

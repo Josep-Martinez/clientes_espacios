@@ -773,6 +773,7 @@ export function createApp(pool: Pool, config: ServerConfig): FastifyInstance {
           required: [
             "headline",
             "bio",
+            "publicZone",
             "specialties",
             "clientGroups",
             "introVideoUrl",
@@ -780,6 +781,7 @@ export function createApp(pool: Pool, config: ServerConfig): FastifyInstance {
           properties: {
             headline: { type: "string", minLength: 2, maxLength: 120 },
             bio: { type: "string", minLength: 10, maxLength: 1200 },
+            publicZone: { type: "string", minLength: 2, maxLength: 120 },
             specialties: {
               type: "array",
               maxItems: 6,
@@ -833,6 +835,7 @@ export function createApp(pool: Pool, config: ServerConfig): FastifyInstance {
           request.body as {
             headline: string;
             bio: string;
+            publicZone: string;
             specialties: string[];
             clientGroups: string[];
             introVideoUrl: string | null;

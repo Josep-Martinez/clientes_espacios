@@ -1210,6 +1210,7 @@ test(
         const profileInput = {
           headline: "Entrenadora personal",
           bio: "Trabajo fuerza y movilidad con progresión individual.",
+          publicZone: "València",
           specialties: ["strength", "mobility"],
           clientGroups: ["beginners", "older_adults"],
           introVideoUrl: "https://youtu.be/dQw4w9WgXcQ",

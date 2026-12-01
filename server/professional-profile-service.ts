@@ -168,6 +168,7 @@ export async function updateProfessionalProfile(
   input: {
     headline: string;
     bio: string;
+    publicZone: string;
     specialties: string[];
     clientGroups: string[];
     introVideoUrl: string | null;
@@ -176,21 +177,32 @@ export async function updateProfessionalProfile(
   const professionalId = requireProfessional(actor);
   const headline = cleanText(input.headline);
   const bio = cleanText(input.bio);
+  const publicZone = cleanText(input.publicZone);
   if (
     headline.length < 2 ||
     headline.length > 120 ||
     bio.length < 10 ||
     bio.length > 1200 ||
+    publicZone.length < 2 ||
+    publicZone.length > 120 ||
     !validateStringList(input.specialties, SPECIALTIES, 6) ||
     !validateStringList(input.clientGroups, CLIENT_GROUPS, 5)
   )
     throw new ApiError(422, "Revisa los datos del perfil.", "invalid_profile");
   const videoUrl = safeVideoUrl(input.introVideoUrl);
   const saved = await pool.query(
-    `UPDATE buqfit.professionals
-        SET headline=$2,bio=$3,specialties=$4::text[],client_groups=$5::text[],intro_video_url=$6
+      `UPDATE buqfit.professionals
+        SET headline=$2,bio=$3,public_zone=$4,specialties=$5::text[],client_groups=$6::text[],intro_video_url=$7
       WHERE id=$1`,
-    [professionalId, headline, bio, input.specialties, input.clientGroups, videoUrl],
+    [
+      professionalId,
+      headline,
+      bio,
+      publicZone,
+      input.specialties,
+      input.clientGroups,
+      videoUrl,
+    ],
   );
   if (!saved.rowCount)
     throw new ApiError(404, "Perfil no encontrado.", "profile_not_found");
@@ -315,6 +327,9 @@ function serviceData(row: Record<string, unknown>): Record<string, unknown> {
     groupCapacity: row.group_capacity,
     classActivity: row.class_activity,
     qualificationScopeCode: row.qualification_scope_code,
+    qualificationProfessionName:
+      row.qualification_profession_name ?? row.qualification_scope_code,
+    territoryCode: row.territory_code ?? "ES-VC",
     preparationNotes: row.preparation_notes,
     cancellationNoticeHours: row.cancellation_notice_hours,
     rescheduleNoticeHours: row.reschedule_notice_hours,
@@ -334,6 +349,7 @@ export async function getProfessionalServiceOptions(
     `SELECT DISTINCT qualification_scope_code,profession_name,territory_code
        FROM buqfit.professional_qualification_rules
       WHERE territory_code='ES-VC' AND is_active
+        AND profession_code IN ('physical_preparer','sports_monitor')
       ORDER BY profession_name`,
   );
   return result.rows.map((item) => ({
@@ -349,10 +365,15 @@ export async function getProfessionalServices(
 ): Promise<Array<Record<string, unknown>>> {
   const professionalId = requireProfessional(actor);
   const result = await pool.query(
-    `SELECT id,slug,name,category,description,service_format,duration_minutes,price_cents,
-            modalities,required_equipment,group_capacity,class_activity,qualification_scope_code,
-            preparation_notes,cancellation_notice_hours,reschedule_notice_hours
-       FROM buqfit.services WHERE professional_id=$1 ORDER BY name`,
+      `SELECT s.id,s.slug,s.name,s.category,s.description,s.service_format,s.duration_minutes,s.price_cents,
+            s.modalities,s.required_equipment,s.group_capacity,s.class_activity,s.qualification_scope_code,
+            s.territory_code,r.profession_name AS qualification_profession_name,
+            s.preparation_notes,s.cancellation_notice_hours,s.reschedule_notice_hours
+       FROM buqfit.services s
+       LEFT JOIN buqfit.professional_qualification_rules r
+         ON r.territory_code=s.territory_code AND r.qualification_scope_code=s.qualification_scope_code
+        AND r.is_active
+      WHERE s.professional_id=$1 ORDER BY s.name`,
     [professionalId],
   );
   return result.rows.map(serviceData);
@@ -364,7 +385,8 @@ async function ensureQualificationScope(
 ): Promise<void> {
   const result = await pool.query(
     `SELECT 1 FROM buqfit.professional_qualification_rules
-      WHERE territory_code='ES-VC' AND qualification_scope_code=$1 AND is_active LIMIT 1`,
+      WHERE territory_code='ES-VC' AND qualification_scope_code=$1 AND is_active
+        AND profession_code IN ('physical_preparer','sports_monitor') LIMIT 1`,
     [scopeCode],
   );
   if (!result.rowCount)

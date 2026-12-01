@@ -10,7 +10,9 @@ type Feedback = {
   message: string;
 } | null;
 
-type SpaceOption = ProfessionalSpace & { linked: boolean };
+type SpaceOption = Pick<ProfessionalSpace, "id" | "name" | "locationName"> & {
+  linked: boolean;
+};
 type MediaItem = ProfessionalProfileData["media"][number];
 type Locale = "es" | "en";
 
@@ -42,6 +44,8 @@ const copy = {
       "Cuenta cómo trabajas y qué tipo de entrenamiento ofreces. Tus datos de salud y documentos legales no se publican aquí.",
     identity: "Presentación",
     headline: "Titular profesional",
+    publicZone: "Zona aproximada que muestras",
+    publicZoneHint: "Indica una ciudad o zona; no compartas tu dirección particular.",
     bio: "Sobre tu forma de trabajar",
     specialties: "Especialidades",
     clients: "Personas a las que acompañas",
@@ -79,6 +83,8 @@ const copy = {
       "Describe how you work and the training you offer. Health data and legal documents are not published here.",
     identity: "Introduction",
     headline: "Professional headline",
+    publicZone: "Approximate public area",
+    publicZoneHint: "Enter a city or area; do not share your home address.",
     bio: "How you work",
     specialties: "Specialties",
     clients: "People you work with",
@@ -207,6 +213,7 @@ export function ProfessionalProfileEditor({
         {
           headline: profile.headline,
           bio: profile.bio,
+          publicZone: profile.publicZone,
           specialties: profile.specialties,
           clientGroups: profile.clientGroups,
           introVideoUrl: profile.introVideoUrl,
@@ -320,6 +327,18 @@ export function ProfessionalProfileEditor({
               value={profile.bio}
             />
           </div>
+          <div className="bf-field">
+            <label htmlFor="bf-profile-zone">{labels.publicZone}</label>
+            <input
+              id="bf-profile-zone"
+              maxLength={120}
+              minLength={2}
+              onChange={(event) => patch({ publicZone: event.currentTarget.value })}
+              required
+              value={profile.publicZone}
+            />
+            <small>{labels.publicZoneHint}</small>
+          </div>
           <div className="bf-form-row">
             <fieldset className="bf-chip-fieldset">
               <legend>{labels.specialties}</legend>
@@ -397,7 +416,7 @@ export function ProfessionalProfileEditor({
             <article className="bf-media-slot bf-gallery-slot">
               <div className="bf-media-copy">
                 <strong>{labels.gallery}</strong>
-                <small>{labels.noImages}</small>
+                {gallery.length === 0 && <small>{labels.noImages}</small>}
               </div>
               <div className="bf-media-gallery-grid">
                 {gallery.map((item) => (
@@ -410,7 +429,7 @@ export function ProfessionalProfileEditor({
                       onClick={() => void removeMedia(item.id)}
                       type="button"
                     >
-                      ×
+                      {labels.remove}
                     </button>
                   </figure>
                 ))}

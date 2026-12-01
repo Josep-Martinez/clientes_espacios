@@ -1480,6 +1480,16 @@ function ExplorePage({
               const professional = catalog.professionals.find(
                 (candidate) => candidate.id === item.professionalId,
               );
+              const enablingCredentials = professional?.credentials.filter(
+                (credential) =>
+                  credential.kind === "enabling" &&
+                  credential.qualificationScopeCode === item.qualificationScopeCode &&
+                  credential.territoryCode === item.territoryCode,
+              ) ?? [];
+              const complementaryCredentials =
+                professional?.credentials.filter(
+                  (credential) => credential.kind === "complementary",
+                ) ?? [];
               return (
                 <article
                   className={`bf-service-card bf-service-card-${(index % 4) + 1}`}
@@ -1580,32 +1590,65 @@ function ExplorePage({
                             ))}
                           </div>
                         )}
-                        {professional.credentials.map(
-                          (credential, credentialIndex) => (
+                        <div className="bf-public-credential-group">
+                          <strong>
+                            {document.documentElement.lang.startsWith("en")
+                              ? `Profession for this service: ${item.qualificationProfessionName}`
+                              : `Profesión aplicable a este servicio: ${item.qualificationProfessionName}`}
+                          </strong>
+                          {enablingCredentials.map((credential, credentialIndex) => (
                             <span
                               className="bf-public-credential"
                               key={`${credential.title}-${credentialIndex}`}
                             >
                               <strong>{credential.title}</strong>
-                              {credential.professionName && (
-                                <small>{credential.professionName}</small>
-                              )}
                               <small>
-                                {credential.kind === "complementary"
-                                  ? "Formación complementaria · "
-                                  : "Titulación habilitante · "}
                                 {credential.status === "example"
-                                  ? "Revisión de ejemplo"
+                                  ? document.documentElement.lang.startsWith("en")
+                                    ? "Local demo review"
+                                    : "Revisión de ejemplo local"
                                   : credential.status === "verified"
-                                    ? "Revisada por BuqFit"
-                                    : "Declarada por el profesional"}
-                                {credential.kind === "enabling" &&
-                                credential.declarationDate
-                                  ? ` · Declaración ${credential.declarationDate}`
-                                  : ""}
+                                    ? document.documentElement.lang.startsWith("en")
+                                      ? "Reviewed by BuqFit"
+                                      : "Revisada por BuqFit"
+                                    : document.documentElement.lang.startsWith("en")
+                                      ? "Declared by the professional"
+                                      : "Declarada por el profesional"}
                               </small>
                             </span>
-                          ),
+                          ))}
+                        </div>
+                        {complementaryCredentials.length > 0 && (
+                          <div className="bf-public-credential-group">
+                            <strong>
+                              {document.documentElement.lang.startsWith("en")
+                                ? "Complementary training"
+                                : "Formación complementaria"}
+                            </strong>
+                            {complementaryCredentials.map(
+                              (credential, credentialIndex) => (
+                                <span
+                                  className="bf-public-credential"
+                                  key={`${credential.title}-${credentialIndex}`}
+                                >
+                                  <strong>{credential.title}</strong>
+                                  <small>
+                                    {credential.status === "example"
+                                      ? document.documentElement.lang.startsWith("en")
+                                        ? "Local demo review"
+                                        : "Revisión de ejemplo local"
+                                      : credential.status === "verified"
+                                        ? document.documentElement.lang.startsWith("en")
+                                          ? "Reviewed by BuqFit"
+                                          : "Revisada por BuqFit"
+                                        : document.documentElement.lang.startsWith("en")
+                                          ? "Declared by the professional"
+                                          : "Declarada por el profesional"}
+                                  </small>
+                                </span>
+                              ),
+                            )}
+                          </div>
                         )}
                       </div>
                     )}
