@@ -50,6 +50,8 @@ La lista de espera solo acepta inscripciones cuando la clase está llena. No res
 
 Los profesionales pueden consultar y actualizar sus preferencias de modalidad, zona base, radio, desplazamiento y margen. Los gestores consultan métricas de sus espacios; la API limita cada consulta a los espacios asociados a su actor.
 
+**Límite actual de la demo:** las zonas usan coordenadas sintéticas `x_km/y_km` y el viaje se estima con una fórmula según distancia; todavía no son tiempos de ruta reales. La especificación de ubicaciones precisas, mapa, privacidad y filtros de viaje está en el [plan de geolocalización y desplazamientos](implementacion/PLAN_GEOLOCALIZACION_Y_DESPLAZAMIENTOS.md). No presentar esos minutos de demo como una estimación real.
+
 ### Solicitudes de información unidireccionales
 
 Solo el profesional puede crear una solicitud para el cliente de una reserva o para el gestor del espacio relacionado con esa reserva. El servidor deriva quién envía y quién recibe a partir de la sesión y la reserva; no acepta destinatarios arbitrarios. El destinatario solo puede leer y marcar como leída la solicitud. No hay respuesta, conversación ni chat.

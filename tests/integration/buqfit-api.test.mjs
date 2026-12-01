@@ -372,7 +372,7 @@ test(
         const publicProfessional = publicCatalog
           .json()
           .data.professionals.find(
-            (item) => item.id === "30000000-0000-4000-8000-000000000001",
+            (item) => item.id === ids.professionalCatalogId,
           );
         assert.ok(publicProfessional);
         assert.ok(Array.isArray(publicProfessional.credentials));

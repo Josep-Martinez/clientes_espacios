@@ -1,5 +1,7 @@
 # BuqFit funcional · primera iteración
 
+La siguiente ampliación geográfica está documentada en el [plan de geolocalización y desplazamientos](PLAN_GEOLOCALIZACION_Y_DESPLAZAMIENTOS.md). La primera iteración conserva ubicaciones y tiempos de viaje sintéticos; esa lógica no debe utilizarse como disponibilidad real.
+
 ## 1. Entrega y arquitectura
 
 Convertir la demo en una aplicación con persistencia y reglas del servidor. La primera entrega se ejecuta en un solo ordenador con datos semilla, perfiles de prueba y pagos falsos. Conserva React, Vite y el diseño actual. Añade una API Node.js/TypeScript con Fastify y un PostgreSQL local mediante Supabase CLI y Docker. El frontend llama a /api mediante el proxy de Vite. La API decide permisos, disponibilidad, importes y transiciones. PostgreSQL garantiza la integridad incluso cuando dos peticiones llegan a la vez.
