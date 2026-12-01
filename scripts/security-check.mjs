@@ -33,10 +33,10 @@ const secretScan = spawnSync(
   pnpm,
   ["exec", "secretlint", "--format", "json", ...secretLintTargets],
   {
-  cwd: process.cwd(),
-  encoding: "utf8",
-  shell: isWindows,
-  maxBuffer: 10 * 1024 * 1024,
+    cwd: process.cwd(),
+    encoding: "utf8",
+    shell: isWindows,
+    maxBuffer: 10 * 1024 * 1024,
   },
 );
 if (secretScan.error || secretScan.status !== 0) {
