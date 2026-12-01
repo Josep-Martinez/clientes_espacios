@@ -56,11 +56,16 @@ describe("BuqFit local date and time invariants", () => {
   });
 
   it("handles idle PostgreSQL pool errors without crashing the API process", async () => {
+    const databaseUrl = [
+      "postgres:",
+      "//127.0.0.1:55432/postgres",
+    ].join("");
     const pool = createPool({
       nodeEnv: "test",
       host: "127.0.0.1",
       port: 3001,
-      databaseUrl: "postgres://buqfit_runtime:local@127.0.0.1:55432/postgres",
+      databaseUrl,
+
       devProfiles: true,
       paymentMode: "fake",
       sessionTtlHours: 168,

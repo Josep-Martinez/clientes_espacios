@@ -1367,7 +1367,7 @@ test(
         assert.equal(restrictedPayment.statusCode, 200, restrictedPayment.body);
         const closedCancellation = await appRequest(
           "POST",
-          `/api/occurrences/${restrictedPayment.json().data.occurrences[0].id}/cancel`,
+          `/api/occurrences/${restrictedCheckout.json().data.occurrences[0].id}/cancel`,
           client,
           {},
         );
