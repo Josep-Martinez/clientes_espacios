@@ -88,12 +88,12 @@ Desde la raíz del repositorio:
 pnpm install --frozen-lockfile
 pnpm local:start
 pnpm exec supabase status
-pnpm exec supabase db reset --local
+pnpm exec supabase db reset
 pnpm local:env
 pnpm dev
 ```
 
-`local:start` prepara la red Docker de BuqFit con puertos publicados solo en loopback y arranca Supabase. `db reset --local` borra y reconstruye la base local de BuqFit con `supabase/migrations/` y `supabase/seed.sql`; no enlaza ni ejecuta cambios contra Cloud. `local:env` crea `.env.local` con la URL de PostgreSQL local y una contraseña aleatoria del rol `buqfit_runtime`.
+`local:start` prepara la red Docker de BuqFit con puertos publicados solo en loopback y arranca Supabase. `db reset` borra y reconstruye la base local de BuqFit con `supabase/migrations/` y `supabase/seed.sql`; no enlaza ni ejecuta cambios contra Cloud. `local:env` crea `.env.local` con la URL de PostgreSQL local y una contraseña aleatoria del rol `buqfit_runtime`.
 
 Abre <http://127.0.0.1:5173>. Para detener la aplicación, usa `Ctrl+C`. Para detener Supabase sin borrar los datos y volver a arrancarlo, ejecuta:
 
@@ -103,7 +103,7 @@ pnpm local:start
 pnpm dev
 ```
 
-Para restablecer solo los datos de desarrollo y volver a cargar las semillas, utiliza `pnpm exec supabase db reset --local` y después `pnpm local:env`.
+Para restablecer solo los datos de desarrollo y volver a cargar las semillas, utiliza `pnpm exec supabase db reset` y después `pnpm local:env`.
 
 Comprobaciones disponibles:
 

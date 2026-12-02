@@ -89,7 +89,7 @@ Stripe Checkout admite un mínimo de 30 minutos para expires_at. Para conservar 
 
 ## 6. Orden de ejecución
 
-1. Crear scripts de arranque, .env.example sin secretos, servidor y proxy. Instalar Supabase CLI como herramienta de desarrollo. Inicializar supabase/config.toml, migraciones y seed reproducible desde el catálogo ficticio. Documentar supabase start, db reset --local y su pérdida de datos locales.
+1. Crear scripts de arranque, .env.example sin secretos, servidor y proxy. Instalar Supabase CLI como herramienta de desarrollo. Inicializar supabase/config.toml, migraciones y seed reproducible desde el catálogo ficticio. Documentar supabase start, db reset y su pérdida de datos locales.
 2. Implementar repositorios y sesión local. Sustituir las lecturas del catálogo y permisos de localStorage por la API. Mantener temporalmente las funciones puras de dominio y sus pruebas, con la decisión de reserva en el servidor.
 3. Implementar retenciones, cálculo de precio, disponibilidad y pagos falsos. Completar cancelaciones, espera, cortesía y series de múltiples fechas.
 4. Conectar las agendas, métricas, preferencias y solicitudes unidireccionales. Retirar los caminos antiguos de escritura y estados duplicados. Los datos del navegador de la demo no se migran como reservas reales.

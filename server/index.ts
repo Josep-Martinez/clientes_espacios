@@ -23,7 +23,7 @@ try {
     detail = `El puerto ${config.port} está ocupado. Libera el puerto y vuelve a arrancar.`;
   } else if (code === "42P01" || code === "3F000") {
     detail =
-      "Faltan objetos del esquema local. Ejecuta `pnpm exec supabase migration up --local`.";
+      "Faltan objetos del esquema local. Ejecuta `pnpm exec supabase migration up`.";
   }
   process.stderr.write(`No se pudo iniciar BuqFit API. ${detail}\n`);
   await pool.end();
