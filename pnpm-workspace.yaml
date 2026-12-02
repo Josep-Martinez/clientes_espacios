@@ -1,5 +1,16 @@
 allowBuilds:
   esbuild: true
+minimumReleaseAgeStrict: true
+minimumReleaseAgeExclude:
+  - "@supabase/cli-darwin-arm64@3.5.0"
+  - "@supabase/cli-darwin-x64@3.5.0"
+  - "@supabase/cli-linux-arm64-musl@3.5.0"
+  - "@supabase/cli-linux-arm64@3.5.0"
+  - "@supabase/cli-linux-x64-musl@3.5.0"
+  - "@supabase/cli-linux-x64@3.5.0"
+  - "@supabase/cli-windows-arm64@3.5.0"
+  - "@supabase/cli-windows-x64@3.5.0"
+  - supabase@3.5.0
 onlyBuiltDependencies:
   - supabase
 overrides:

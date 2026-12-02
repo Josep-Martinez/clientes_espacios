@@ -17,7 +17,7 @@ const isWindows = process.platform === "win32";
 const pnpm = isWindows ? "pnpm.cmd" : "pnpm";
 const stop = spawnSync(pnpm, ["exec", "supabase", "stop"], {
   cwd: projectRoot,
-  env: process.env,
+  env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: "1" },
   shell: isWindows,
   stdio: "inherit",
 });

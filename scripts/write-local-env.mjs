@@ -1,44 +1,23 @@
 import { randomBytes } from "node:crypto";
 import { chmod, writeFile } from "node:fs/promises";
-import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import pg from "pg";
+import {
+  readLocalSupabaseStatus,
+  requireLoopbackUrl,
+} from "./lib/localSupabaseStatus.mjs";
 
 const { Client } = pg;
-const pnpmCommand = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 
-const status = spawnSync(
-  pnpmCommand,
-  ["exec", "supabase", "status", "--output", "env"],
-  {
-    cwd: process.cwd(),
-    encoding: "utf8",
-    shell: process.platform === "win32",
-    stdio: ["ignore", "pipe", "pipe"],
-  },
-);
-
-if (status.status !== 0) {
-  process.stderr.write(
-    "Supabase local no responde. Inicia BuqFit local y aplica las migraciones antes de configurar el entorno.\n",
-  );
-  process.exit(status.status ?? 1);
-}
-
-const env = Object.fromEntries(
-  status.stdout.split(/\r?\n/).flatMap((line) => {
-    const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    return match ? [[match[1], match[2].replace(/^['"]|['"]$/g, "")]] : [];
-  }),
-);
-const migrationUrl = env.DB_URL ?? env.DATABASE_URL;
-if (!migrationUrl) throw new Error("Supabase status no devolvió DB_URL.");
-
-const adminUrl = new URL(migrationUrl);
-if (!["127.0.0.1", "localhost", "::1", "[::1]"].includes(adminUrl.hostname)) {
-  throw new Error(
-    "La base dev debe estar en loopback. Se rechazó una conexión remota.",
-  );
+let adminUrl;
+try {
+  const status = readLocalSupabaseStatus();
+  const migrationUrl = status.DB_URL ?? status.DATABASE_URL;
+  if (!migrationUrl) throw new Error("Supabase CLI no devolvió DB_URL.");
+  adminUrl = requireLoopbackUrl(migrationUrl, "La URL de PostgreSQL");
+} catch (error) {
+  process.stderr.write(`No se pudo configurar .env.local. ${error.message}\n`);
+  process.exit(1);
 }
 
 const password = randomBytes(32).toString("hex");
@@ -66,7 +45,7 @@ try {
 
 if (process.exitCode) process.exit();
 
-const runtimeUrl = new URL(migrationUrl);
+const runtimeUrl = new URL(adminUrl);
 runtimeUrl.username = "buqfit_runtime";
 runtimeUrl.password = password;
 const localEnv = [

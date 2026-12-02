@@ -3,6 +3,10 @@ import {
   readLocalSupabaseStatus,
   requireLoopbackUrl,
 } from "./lib/localSupabaseStatus.mjs";
+import {
+  getMovableDemoBookingOccurrenceIds,
+  getMovableDemoClassSessionIds,
+} from "./lib/demoCalendarRefresh.mjs";
 
 const { Client } = pg;
 const CLASS_SESSION_IDS = Array.from(
@@ -15,18 +19,14 @@ const OCCURRENCE_IDS = Array.from(
   (_, index) =>
     `71000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
 );
-const ORDER_IDS = Array.from(
-  { length: 32 },
-  (_, index) =>
-    `70000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
-);
 const TEMPORARY_SHIFT_DAYS = 100_000;
 
 // Calendar fixture rows live in supabase/seed.sql; this script only moves their dates forward.
 function getLocalAdminUrl() {
   const status = readLocalSupabaseStatus();
   const rawUrl = status.DB_URL ?? status.DATABASE_URL;
-  if (!rawUrl) throw new Error("local database URL is missing");
+  if (!rawUrl)
+    throw new Error("Supabase CLI no devolvió la URL de PostgreSQL local.");
 
   const databaseUrl = requireLoopbackUrl(rawUrl, "Local database URL");
   if (
@@ -34,12 +34,18 @@ function getLocalAdminUrl() {
     databaseUrl.pathname.replace(/^\//, "") !== "postgres" ||
     decodeURIComponent(databaseUrl.username) !== "postgres"
   ) {
-    throw new Error("Expected the local Supabase admin connection");
+    throw new Error(
+      "El refresco requiere la conexión administrativa de Supabase local.",
+    );
   }
   return databaseUrl.toString();
 }
 
-async function getRequiredShiftDays(client) {
+async function getRequiredShiftDays(
+  client,
+  movableClassSessionIds,
+  movableBookingOccurrenceIds,
+) {
   const result = await client.query(
     `WITH fixture_dates AS (
        SELECT c.service_date
@@ -54,7 +60,10 @@ async function getRequiredShiftDays(client) {
        JOIN buqfit.actors ca ON ca.id = o.client_actor_id
        JOIN buqfit.professionals p ON p.id = o.professional_id
        JOIN buqfit.actors pa ON pa.id = p.actor_id
-       WHERE b.id = ANY($2::uuid[]) AND ca.is_demo AND pa.is_demo
+       WHERE b.id = ANY($2::uuid[])
+         AND b.class_session_id IS NULL
+         AND b.status = 'confirmed'
+         AND ca.is_demo AND pa.is_demo
      ), bounds AS (
        SELECT min(service_date) AS earliest_date,
               (now() AT TIME ZONE 'Europe/Madrid')::date AS local_today
@@ -65,12 +74,17 @@ async function getRequiredShiftDays(client) {
        ELSE (((local_today - earliest_date) / 7) + 1) * 7
      END::integer AS shift_days
      FROM bounds`,
-    [CLASS_SESSION_IDS, OCCURRENCE_IDS],
+    [movableClassSessionIds, movableBookingOccurrenceIds],
   );
   return Number(result.rows[0]?.shift_days ?? 0);
 }
 
-async function findConflictFreeShift(client, baseShiftDays) {
+async function findConflictFreeShift(
+  client,
+  baseShiftDays,
+  movableClassSessionIds,
+  movableBookingOccurrenceIds,
+) {
   const result = await client.query(
     `WITH fixture_events AS (
        SELECT c.service_id, c.service_date, c.starts_at, c.ends_at,
@@ -89,7 +103,10 @@ async function findConflictFreeShift(client, baseShiftDays) {
        JOIN buqfit.actors ca ON ca.id = o.client_actor_id
        JOIN buqfit.professionals p ON p.id = o.professional_id
        JOIN buqfit.actors pa ON pa.id = p.actor_id
-       WHERE b.id = ANY($3::uuid[]) AND ca.is_demo AND pa.is_demo
+       WHERE b.id = ANY($3::uuid[])
+         AND b.class_session_id IS NULL
+         AND b.status = 'confirmed'
+         AND ca.is_demo AND pa.is_demo
      ), candidate_shifts AS (
        SELECT ($1::integer + (week_offset * 7))::integer AS shift_days
        FROM generate_series(0, 51) AS week_offset
@@ -119,7 +136,16 @@ async function findConflictFreeShift(client, baseShiftDays) {
           AND allocation.resource_id = resources.resource_id
           AND allocation.status IN ('held', 'confirmed')
           AND NOT (
-            COALESCE(allocation.order_id = ANY($4::uuid[]), false) OR
+            EXISTS (
+              SELECT 1
+              FROM buqfit.booking_occurrences occurrence
+              WHERE occurrence.id = ANY($3::uuid[])
+                AND occurrence.class_session_id IS NULL
+                AND occurrence.status = 'confirmed'
+                AND occurrence.order_id = allocation.order_id
+                AND occurrence.starts_at = allocation.starts_at
+                AND occurrence.ends_at = allocation.ends_at
+            ) OR
             COALESCE(allocation.class_session_id = ANY($2::uuid[]), false)
           )
           AND tstzrange(e.target_starts_at, e.target_ends_at, '[)') &&
@@ -193,21 +219,46 @@ async function findConflictFreeShift(client, baseShiftDays) {
      WHERE shift_days NOT IN (SELECT shift_days FROM candidate_conflicts)
      ORDER BY shift_days
      LIMIT 1`,
-    [baseShiftDays, CLASS_SESSION_IDS, OCCURRENCE_IDS, ORDER_IDS],
+    [baseShiftDays, movableClassSessionIds, movableBookingOccurrenceIds],
   );
   return result.rows[0] ? Number(result.rows[0].shift_days) : null;
 }
 
-async function shiftDemoCalendarDates(client, shiftDays) {
+async function shiftDemoCalendarDates(
+  client,
+  shiftDays,
+  movableClassSessionIds,
+  movableBookingOccurrenceIds,
+) {
   await client.query(
-    `DELETE FROM buqfit.resource_allocations
-     WHERE order_id = ANY($1::uuid[])
-        OR class_session_id = ANY($2::uuid[])`,
-    [ORDER_IDS, CLASS_SESSION_IDS],
+    `DELETE FROM buqfit.resource_allocations allocation
+     WHERE allocation.status = 'confirmed'
+       AND (
+         allocation.class_session_id = ANY($2::uuid[])
+         OR EXISTS (
+           SELECT 1
+           FROM buqfit.booking_occurrences occurrence
+           WHERE occurrence.id = ANY($1::uuid[])
+             AND occurrence.class_session_id IS NULL
+             AND occurrence.status = 'confirmed'
+             AND occurrence.order_id = allocation.order_id
+             AND occurrence.service_date = allocation.service_date
+             AND occurrence.starts_at = allocation.starts_at
+             AND occurrence.ends_at = allocation.ends_at
+         )
+       )`,
+    [movableBookingOccurrenceIds, movableClassSessionIds],
   );
 
   for (const table of ["class_sessions", "booking_occurrences"]) {
-    const ids = table === "class_sessions" ? CLASS_SESSION_IDS : OCCURRENCE_IDS;
+    const ids =
+      table === "class_sessions"
+        ? movableClassSessionIds
+        : movableBookingOccurrenceIds;
+    const statusFilter =
+      table === "booking_occurrences"
+        ? " AND class_session_id IS NULL AND status = 'confirmed'"
+        : "";
     await client.query(
       `UPDATE buqfit.${table}
        SET service_date = service_date + $2::integer,
@@ -217,7 +268,7 @@ async function shiftDemoCalendarDates(client, shiftDays) {
            ends_at = ((service_date + $2::integer +
              (ends_at AT TIME ZONE 'Europe/Madrid')::time)
              AT TIME ZONE 'Europe/Madrid')
-       WHERE id = ANY($1::uuid[])`,
+       WHERE id = ANY($1::uuid[])${statusFilter}`,
       [ids, TEMPORARY_SHIFT_DAYS],
     );
     await client.query(
@@ -229,7 +280,7 @@ async function shiftDemoCalendarDates(client, shiftDays) {
            ends_at = ((service_date + $2::integer +
              (ends_at AT TIME ZONE 'Europe/Madrid')::time)
              AT TIME ZONE 'Europe/Madrid')
-       WHERE id = ANY($1::uuid[])`,
+       WHERE id = ANY($1::uuid[])${statusFilter}`,
       [ids, shiftDays - TEMPORARY_SHIFT_DAYS],
     );
   }
@@ -249,7 +300,7 @@ async function shiftDemoCalendarDates(client, shiftDays) {
      FROM buqfit.class_sessions c
      JOIN buqfit.spaces s ON s.id = c.space_id
      WHERE c.id = ANY($1::uuid[])`,
-    [CLASS_SESSION_IDS],
+    [movableClassSessionIds],
   );
 
   await client.query(
@@ -272,7 +323,7 @@ async function shiftDemoCalendarDates(client, shiftDays) {
        AND b.class_session_id IS NULL
        AND b.status = 'confirmed'
        AND o.space_id IS NOT NULL`,
-    [OCCURRENCE_IDS],
+    [movableBookingOccurrenceIds],
   );
 }
 
@@ -294,18 +345,35 @@ async function main() {
     await client.query(
       "SELECT pg_advisory_xact_lock(hashtext('buqfit:local-demo-calendar-seeds'))",
     );
-    const requiredShiftDays = await getRequiredShiftDays(client);
+    const movableClassSessionIds = await getMovableDemoClassSessionIds(
+      client,
+      CLASS_SESSION_IDS,
+    );
+    const movableBookingOccurrenceIds =
+      await getMovableDemoBookingOccurrenceIds(client, OCCURRENCE_IDS);
+    const requiredShiftDays = await getRequiredShiftDays(
+      client,
+      movableClassSessionIds,
+      movableBookingOccurrenceIds,
+    );
     if (requiredShiftDays > 0) {
       const safeShiftDays = await findConflictFreeShift(
         client,
         requiredShiftDays,
+        movableClassSessionIds,
+        movableBookingOccurrenceIds,
       );
       if (safeShiftDays === null) {
         process.stderr.write(
           "No se refrescaron las fechas demo: no se encontró un periodo libre en los próximos 12 meses.\n",
         );
       } else {
-        await shiftDemoCalendarDates(client, safeShiftDays);
+        await shiftDemoCalendarDates(
+          client,
+          safeShiftDays,
+          movableClassSessionIds,
+          movableBookingOccurrenceIds,
+        );
         shiftedByDays = safeShiftDays;
       }
     }
@@ -330,9 +398,28 @@ async function main() {
 
 try {
   await main();
-} catch {
+} catch (error) {
+  const code = error?.code;
+  let detail =
+    "Revisa Supabase local y vuelve a ejecutar `pnpm local:calendar:refresh`.";
+  if (["ECONNREFUSED", "ETIMEDOUT", "ECONNRESET", "57P03"].includes(code)) {
+    detail = "PostgreSQL local no acepta conexiones. Ejecuta `pnpm db:start`.";
+  } else if (["3F000", "42P01", "42703", "42883"].includes(code)) {
+    detail =
+      "Faltan objetos del esquema local. Ejecuta `pnpm exec supabase migration up`.";
+  } else if (code === "28P01") {
+    detail =
+      "PostgreSQL rechazó la credencial administrativa anunciada por Supabase CLI.";
+  } else if (typeof code === "string" && /^[0-9A-Z]{5,20}$/.test(code)) {
+    detail = `PostgreSQL o Node devolvió el código ${code}.`;
+  } else if (error?.constructor === Error) {
+    detail = error.message.replace(
+      /postgres(?:ql)?:\/\/\S+/gi,
+      "[URL de PostgreSQL]",
+    );
+  }
   process.stderr.write(
-    "No se pudieron refrescar las reservas demo. Comprueba que Supabase local está iniciado y las migraciones aplicadas.\n",
+    `No se pudieron refrescar las reservas demo. ${detail}\n`,
   );
   process.exitCode = 1;
 }

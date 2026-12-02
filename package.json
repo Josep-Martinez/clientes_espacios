@@ -14,7 +14,7 @@
     "local:calendar:refresh": "node scripts/refresh-local-calendar-seed.mjs",
     "db:start": "node scripts/start-local-supabase.mjs",
     "db:stop": "node scripts/stop-local-supabase.mjs",
-    "db:reset": "pnpm exec supabase db reset --local && pnpm local:env",
+    "db:reset": "pnpm exec supabase db reset && pnpm local:env",
     "db:types": "node scripts/generate-supabase-types.mjs",
     "db:types:check": "node scripts/generate-supabase-types.mjs --check",
     "supabase:types": "node scripts/generate-supabase-types.mjs",
@@ -30,7 +30,7 @@
     "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/*.test.mjs",
     "test:integration": "node scripts/run-integration-tests.mjs",
     "test:auth:local": "node scripts/test-local-auth.mjs",
-    "test:db": "supabase test db --local --network-id ${BUQFIT_SUPABASE_NETWORK:-buqfit-local}",
+    "test:db": "supabase test db --network-id buqfit-local",
     "test:coverage": "node --disable-warning=ExperimentalWarning --experimental-strip-types --experimental-test-coverage --test-coverage-include='src/domain/**/*.ts' --test tests/*.test.mjs"
   },
   "dependencies": {
@@ -41,7 +41,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@secretlint/secretlint-rule-preset-recommend": "^13.1.0",
     "@types/node": "^24.19.4",
     "@types/pg": "8.23.1",
     "@types/react": "^19.3.3",
@@ -51,7 +50,7 @@
     "globals": "^17.14.0",
     "prettier": "^3.10.1",
     "secretlint": "^14.1.0",
-    "supabase": "2.122.1",
+    "supabase": "3.5.0",
     "tsx": "4.23.15",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.74.0",

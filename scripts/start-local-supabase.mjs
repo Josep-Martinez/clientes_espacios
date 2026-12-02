@@ -51,7 +51,7 @@ const child = spawn(
   ["exec", "supabase", "start", "--network-id", networkName],
   {
     cwd: process.cwd(),
-    env: process.env,
+    env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: "1" },
     stdio: "inherit",
     shell: process.platform === "win32",
   },

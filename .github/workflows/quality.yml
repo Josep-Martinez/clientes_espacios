@@ -45,7 +45,6 @@ jobs:
     timeout-minutes: 30
     env:
       SUPABASE_TELEMETRY_DISABLED: "1"
-      BUQFIT_SUPABASE_NETWORK: supabase_network_buqfit-v1-local
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -68,7 +67,7 @@ jobs:
       - name: Start isolated local Supabase
         run: |
           log_file="$RUNNER_TEMP/buqfit-supabase-start.log"
-          if ! pnpm exec supabase start >"$log_file" 2>&1; then
+          if ! pnpm db:start >"$log_file" 2>&1; then
             sed -E \
               -e 's#(postgres(ql)?://)[^[:space:]]+#\1[REDACTED]#g' \
               -e 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/[JWT_REDACTED]/g' \
@@ -81,7 +80,7 @@ jobs:
       - name: Reset local database from migrations and seeds
         run: |
           log_file="$RUNNER_TEMP/buqfit-db-reset.log"
-          if ! pnpm exec supabase db reset --local >"$log_file" 2>&1; then
+          if ! pnpm exec supabase db reset >"$log_file" 2>&1; then
             sed -E \
               -e 's#(postgres(ql)?://)[^[:space:]]+#\1[REDACTED]#g' \
               -e 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/[JWT_REDACTED]/g' \
@@ -96,6 +95,9 @@ jobs:
 
       - name: Configure local runtime credentials
         run: pnpm local:env
+
+      - name: Refresh demo calendar against the local database
+        run: pnpm local:calendar:refresh
 
       - name: Generate Supabase types from the local database
         run: pnpm supabase:types

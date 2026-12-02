@@ -34,7 +34,7 @@ docker --version
 
 Clona el repositorio, abre una terminal en su carpeta raíz y ejecuta:
 
-Si ya tienes una instancia local con datos, **no ejecutes `db reset`**. Arranca la pila, aplica las migraciones pendientes con `pnpm exec supabase migration up --local` y vuelve a generar `.env.local`. El reset borra las reservas y cambios guardados; úsalo solo tras hacer una copia o confirmar que la base es descartable.
+En una instalación nueva o una base local descartable, usa este flujo. `pnpm db:reset` borra los datos locales y vuelve a cargar las semillas.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -44,26 +44,39 @@ pnpm db:types
 pnpm dev
 ```
 
-Estos scripts envuelven los comandos locales del proyecto: `pnpm db:start` equivale a `pnpm local:start`, `pnpm db:reset` ejecuta `pnpm exec supabase db reset --local` seguido de `pnpm local:env`, `pnpm db:types` equivale a `pnpm supabase:types` (con `pnpm db:types:check` / `pnpm supabase:types:check` para verificar) y `pnpm db:stop` detiene Supabase y quita de Docker Desktop los contenedores de este proyecto. Los volúmenes con los datos locales se conservan.
+Si ya tienes una instancia local con datos que quieras conservar, no ejecutes `db reset`. Arranca la pila, aplica solo las migraciones pendientes y vuelve a generar las credenciales locales:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm db:start
+pnpm exec supabase migration up
+pnpm local:env
+pnpm db:types
+pnpm dev
+```
+
+Estos scripts envuelven los comandos locales del proyecto: `pnpm db:start` equivale a `pnpm local:start`, `pnpm db:reset` ejecuta `pnpm exec supabase db reset` seguido de `pnpm local:env`, `pnpm db:types` equivale a `pnpm supabase:types` (con `pnpm db:types:check` / `pnpm supabase:types:check` para verificar) y `pnpm db:stop` detiene Supabase y quita de Docker Desktop los contenedores de este proyecto. Los volúmenes con los datos locales se conservan.
 
 Si Supabase ya estaba iniciado antes de habilitar Auth y Mailpit, reinicia los servicios para que carguen la configuración nueva sin reconstruir los datos:
 
 ```bash
 pnpm db:stop
-pnpm local:start
-pnpm exec supabase migration up --local
+pnpm db:start
+pnpm exec supabase migration up
 pnpm local:env
 ```
 
-El primer `pnpm local:start` descarga las imágenes necesarias de Supabase y puede tardar varios minutos. Este comando prepara la red Docker local y ejecuta la CLI del proyecto con `supabase start`. Usa este comando para iniciar la pila: BuqFit publica sus servicios solo en `127.0.0.1` y usa puertos propios. No hace falta instalar Supabase CLI globalmente.
+El primer `pnpm db:start` descarga las imágenes necesarias de Supabase y puede tardar varios minutos. Este comando prepara la red Docker local y ejecuta la CLI del proyecto con `supabase start`. Usa este comando para iniciar la pila: BuqFit publica sus servicios solo en `127.0.0.1` y usa puertos propios. No hace falta instalar Supabase CLI globalmente.
 
-`db reset --local` aplica las migraciones de `supabase/migrations/` y carga `supabase/seed.sql`. `pnpm local:env` genera `.env.local`: crea una contraseña aleatoria para el rol SQL de ejecución `buqfit_runtime`, guarda la URL solo en ese archivo (ignorado por Git y con permisos de solo propietario) y configura el rol mediante la biblioteca `pg` del proyecto. La credencial administrativa de migración no se guarda en el archivo. No copies credenciales a variables `VITE_*`.
+`db reset` aplica las migraciones de `supabase/migrations/` y carga `supabase/seed.sql`. `pnpm local:env` genera `.env.local`: crea una contraseña aleatoria para el rol SQL de ejecución `buqfit_runtime`, guarda la URL solo en ese archivo (ignorado por Git y con permisos de solo propietario) y configura el rol mediante la biblioteca `pg` del proyecto. La credencial administrativa de migración no se guarda en el archivo. No copies credenciales a variables `VITE_*`.
 
 El paso `pnpm local:env` es necesario tras el primer reset porque el reset recrea los roles de la base. En el primer arranque, `pnpm dev` también genera `.env.local` automáticamente si falta; se recomienda ejecutar el paso explícito para que quede claro cuándo se configura la conexión de la API.
 
 Cuando la terminal muestre que Vite y la API están disponibles, abre <http://127.0.0.1:5173>. La API está en <http://127.0.0.1:3001>. El selector local permite probar clientes, profesionales, gestores y una cuenta con doble rol, sin registro. El Auth local de Supabase usa la API en <http://127.0.0.1:55431>; los correos de prueba, si se activan, quedan en Mailpit en <http://127.0.0.1:55434>.
 
-El proyecto local tiene el identificador `buqfit-v1-local`. `pnpm local:start` crea o valida la red Docker `buqfit-local` con publicación de puertos limitada a loopback y luego ejecuta `pnpm exec supabase start --network-id buqfit-local`. Por eso se recomienda usar `pnpm local:start` en lugar de ejecutar `supabase start` globalmente: usa la CLI fijada por el proyecto y la red local esperada. No ejecutes `supabase link`, `db push` ni comandos contra Supabase Cloud para el desarrollo local.
+El proyecto local tiene el identificador `buqfit-v1-local`. `pnpm db:start` crea o valida la red Docker `buqfit-local` con publicación de puertos limitada a loopback y luego ejecuta `pnpm exec supabase start --network-id buqfit-local`. Por eso se recomienda usar `pnpm db:start` en lugar de ejecutar `supabase start` globalmente: usa la CLI fijada por el proyecto y la red local esperada. No ejecutes `supabase link`, `db push --remote` ni otros comandos remotos contra Supabase Cloud para el desarrollo local.
+
+CI usa el mismo comando de arranque y la misma red Docker que el entorno de desarrollo. Al actualizar la CLI de Supabase, conserva `project_id` y la versión principal de PostgreSQL si quieres reutilizar el volumen existente. Un cambio de versión de la CLI no requiere ejecutar `pnpm db:reset`.
 
 ## Iniciar cada día
 
@@ -85,7 +98,9 @@ Mantén esa terminal abierta mientras uses la aplicación. Detén la aplicación
 pnpm db:stop
 ```
 
-La próxima vez, vuelve a ejecutar `pnpm local:start` y `pnpm dev`. No hace falta reinstalar dependencias, volver a ejecutar `db reset` ni regenerar `.env.local` en el uso diario.
+La próxima vez, vuelve a ejecutar `pnpm db:start` y `pnpm dev`. No hace falta reinstalar dependencias, volver a ejecutar `db reset` ni regenerar `.env.local` en el uso diario.
+
+Si Docker no responde, abre Docker Desktop y comprueba `docker info` antes de arrancar la base. Si el arranque indica que faltan objetos de la base, aplica las migraciones con `pnpm exec supabase migration up`. Si PostgreSQL rechaza el acceso de la API tras recrear la base, ejecuta `pnpm local:env` y vuelve a arrancar la aplicación.
 
 Las reservas demo del calendario se insertan en la base local desde `supabase/seed.sql` al ejecutar `pnpm db:reset`. Al iniciar `pnpm dev`, BuqFit solo mueve hacia adelante las fechas de esas reservas cuando ya han pasado; no crea ni guarda datos fuera de la base y no reinicia la base. También puedes ejecutar `pnpm local:calendar:refresh` para actualizar las fechas sin arrancar la web.
 
@@ -118,7 +133,7 @@ El estado de la CLI muestra claves locales. No copies esa salida en chats, ticke
 Para aplicar migraciones pendientes y conservar los datos actuales:
 
 ```bash
-pnpm exec supabase migration up --local
+pnpm exec supabase migration up
 ```
 
 Para reconstruir una base local descartable desde cero y volver a cargar los datos de ejemplo:
@@ -127,7 +142,7 @@ Para reconstruir una base local descartable desde cero y volver a cargar los dat
 pnpm db:reset
 ```
 
-Equivale a `pnpm exec supabase db reset --local && pnpm local:env`. **`db reset` elimina todos los datos locales**, incluidas reservas y cambios hechos desde la interfaz, y recrea los roles SQL. Antes de ejecutarlo en una instancia existente, haz una copia o confirma que los datos son descartables. Para aplicar migraciones sin reconstruir la base usa `pnpm exec supabase migration up --local`. Después de un reset manual vuelve a ejecutar `pnpm local:env` antes de iniciar la API (`pnpm db:reset` ya lo hace automáticamente). Reiniciar solo `pnpm dev` no borra datos.
+Equivale a `pnpm exec supabase db reset && pnpm local:env`. **`db reset` elimina todos los datos locales**, incluidas reservas y cambios hechos desde la interfaz, y recrea los roles SQL. Antes de ejecutarlo en una instancia existente, haz una copia o confirma que los datos son descartables. Para aplicar migraciones sin reconstruir la base usa `pnpm exec supabase migration up`. Después de un reset manual vuelve a ejecutar `pnpm local:env` antes de iniciar la API (`pnpm db:reset` ya lo hace automáticamente). Reiniciar solo `pnpm dev` no borra datos.
 
 ## Comprobaciones
 
@@ -172,7 +187,7 @@ pnpm security:check
 
 Las pruebas de integración comprueban aislamiento de roles, CSRF, reservas, pago idempotente, cancelación, lista de espera y concurrencia sobre plazas y recursos. Si Supabase local no está disponible o falta `.env.local`, fallan; no se omiten en el quality gate. CI crea su propia Supabase local efímera y no necesita credenciales de nube.
 
-Las migraciones locales se aplican con `supabase migration up --local` o se reconstruyen con `supabase db reset --local`. `supabase db push` publica migraciones en el proyecto remoto enlazado; no uses `supabase link` ni `db push` para el ciclo de desarrollo local. El smoke test de Auth local verifica el proveedor local real; el login de la aplicación continúa con perfiles semilla. La integración de Auth con cuentas BuqFit se hará más adelante contra un proyecto de staging separado.
+En Supabase CLI 3, los comandos de base de datos como `db push` apuntan a la instancia local por defecto; `db push --remote` apunta al proyecto hospedado enlazado. En este proyecto, aplica cambios locales con `supabase migration up` y reconstruye una base descartable con `supabase db reset`. Estos comandos locales no necesitan una conexión Cloud. No ejecutes `supabase link` ni comandos con `--remote` para el ciclo de desarrollo local. El smoke test de Auth local verifica el proveedor local real; el login de la aplicación continúa con perfiles semilla. La integración de Auth con cuentas BuqFit se hará más adelante contra un proyecto de staging separado.
 
 ## Desarrollo posterior
 

@@ -13,7 +13,6 @@ const result = spawnSync(
     "supabase",
     "gen",
     "types",
-    "--local",
     "--schema",
     "buqfit",
     "--lang",
