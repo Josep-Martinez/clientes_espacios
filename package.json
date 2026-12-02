@@ -13,7 +13,7 @@
     "local:env": "node scripts/write-local-env.mjs",
     "local:calendar:refresh": "node scripts/refresh-local-calendar-seed.mjs",
     "db:start": "node scripts/start-local-supabase.mjs",
-    "db:stop": "pnpm exec supabase stop",
+    "db:stop": "node scripts/stop-local-supabase.mjs",
     "db:reset": "pnpm exec supabase db reset --local && pnpm local:env",
     "db:types": "node scripts/generate-supabase-types.mjs",
     "db:types:check": "node scripts/generate-supabase-types.mjs --check",

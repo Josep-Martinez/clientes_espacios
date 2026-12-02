@@ -44,12 +44,12 @@ pnpm db:types
 pnpm dev
 ```
 
-Estos scripts envuelven los comandos locales del proyecto: `pnpm db:start` equivale a `pnpm local:start`, `pnpm db:reset` ejecuta `pnpm exec supabase db reset --local` seguido de `pnpm local:env`, `pnpm db:types` equivale a `pnpm supabase:types` (con `pnpm db:types:check` / `pnpm supabase:types:check` para verificar) y `pnpm db:stop` detiene la pila local.
+Estos scripts envuelven los comandos locales del proyecto: `pnpm db:start` equivale a `pnpm local:start`, `pnpm db:reset` ejecuta `pnpm exec supabase db reset --local` seguido de `pnpm local:env`, `pnpm db:types` equivale a `pnpm supabase:types` (con `pnpm db:types:check` / `pnpm supabase:types:check` para verificar) y `pnpm db:stop` detiene Supabase y quita de Docker Desktop los contenedores de este proyecto. Los volúmenes con los datos locales se conservan.
 
 Si Supabase ya estaba iniciado antes de habilitar Auth y Mailpit, reinicia los servicios para que carguen la configuración nueva sin reconstruir los datos:
 
 ```bash
-pnpm exec supabase stop
+pnpm db:stop
 pnpm local:start
 pnpm exec supabase migration up --local
 pnpm local:env
@@ -79,7 +79,7 @@ No borra ni reinicia la base; conserva reservas, perfiles y datos locales. Si la
 pnpm dev
 ```
 
-Mantén esa terminal abierta mientras uses la aplicación. Detén la aplicación con `Ctrl+C`. Supabase puede quedarse en ejecución. Para parar también la base sin borrar sus datos, abre otra terminal en la raíz y ejecuta:
+Mantén esa terminal abierta mientras uses la aplicación. Detén la aplicación con `Ctrl+C`. Supabase puede quedarse en ejecución. Para parar también la base, quitar sus contenedores de Docker Desktop y conservar sus datos, abre otra terminal en la raíz y ejecuta:
 
 ```bash
 pnpm db:stop
