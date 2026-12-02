@@ -12,9 +12,11 @@ if (!existsSync(".env.local")) {
     stdio: "inherit",
   });
   if (setup.status !== 0) {
-    process.stderr.write(
-      "No se pudo preparar .env.local. Comprueba que Supabase local está iniciado y con migraciones aplicadas.\n",
-    );
+    if (setup.error) {
+      process.stderr.write(
+        `No se pudo ejecutar local:env. ${setup.error.message}\n`,
+      );
+    }
     process.exit(setup.status ?? 1);
   }
 }
@@ -31,9 +33,11 @@ const calendarRefresh = spawnSync(
   },
 );
 if (calendarRefresh.status !== 0) {
-  process.stderr.write(
-    "No se pudo preparar el calendario local. Comprueba Supabase y las migraciones.\n",
-  );
+  if (calendarRefresh.error) {
+    process.stderr.write(
+      `No se pudo ejecutar el refresco del calendario. ${calendarRefresh.error.message}\n`,
+    );
+  }
   process.exit(calendarRefresh.status ?? 1);
 }
 
@@ -110,9 +114,12 @@ for (const child of children) {
     process.stderr.write(
       `No se pudo iniciar un proceso local: ${error.message}\n`,
     );
+    process.exitCode = 1;
     stop();
   });
-  child.on("exit", (code) => {
-    if (!stopping && code !== 0) stop();
+  child.on("exit", (code, signal) => {
+    if (stopping || (code === 0 && !signal)) return;
+    process.exitCode = code ?? 1;
+    stop();
   });
 }

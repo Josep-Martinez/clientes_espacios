@@ -65,6 +65,8 @@ Cuando la terminal muestre que Vite y la API están disponibles, abre <http://12
 
 El proyecto local tiene el identificador `buqfit-v1-local`. `pnpm local:start` crea o valida la red Docker `buqfit-local` con publicación de puertos limitada a loopback y luego ejecuta `pnpm exec supabase start --network-id buqfit-local`. Por eso se recomienda usar `pnpm local:start` en lugar de ejecutar `supabase start` globalmente: usa la CLI fijada por el proyecto y la red local esperada. No ejecutes `supabase link`, `db push` ni comandos contra Supabase Cloud para el desarrollo local.
 
+CI usa el mismo comando de arranque y la misma red Docker que el entorno de desarrollo. Al actualizar la CLI de Supabase, conserva `project_id` y la versión principal de PostgreSQL si quieres reutilizar el volumen existente. Un cambio de versión de la CLI no requiere ejecutar `pnpm db:reset`.
+
 ## Iniciar cada día
 
 Abre una terminal en la carpeta raíz. Primero inicia o reanuda Supabase local:
@@ -86,6 +88,8 @@ pnpm db:stop
 ```
 
 La próxima vez, vuelve a ejecutar `pnpm local:start` y `pnpm dev`. No hace falta reinstalar dependencias, volver a ejecutar `db reset` ni regenerar `.env.local` en el uso diario.
+
+Si Docker no responde, abre Docker Desktop y comprueba `docker info` antes de arrancar la base. Si el arranque indica que faltan objetos de la base, aplica las migraciones con `pnpm exec supabase migration up --local`. Si PostgreSQL rechaza el acceso de la API tras recrear la base, ejecuta `pnpm local:env` y vuelve a arrancar la aplicación.
 
 Las reservas demo del calendario se insertan en la base local desde `supabase/seed.sql` al ejecutar `pnpm db:reset`. Al iniciar `pnpm dev`, BuqFit solo mueve hacia adelante las fechas de esas reservas cuando ya han pasado; no crea ni guarda datos fuera de la base y no reinicia la base. También puedes ejecutar `pnpm local:calendar:refresh` para actualizar las fechas sin arrancar la web.
 

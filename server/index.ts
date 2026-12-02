@@ -12,10 +12,20 @@ try {
   process.stdout.write(
     `BuqFit API disponible en http://${config.host}:${config.port}\n`,
   );
-} catch {
-  process.stderr.write(
-    "No se pudo iniciar BuqFit API. Comprueba Supabase local, migraciones y .env.local.\n",
-  );
+} catch (error) {
+  const code = error instanceof Error && "code" in error ? error.code : null;
+  let detail =
+    "Comprueba el estado de Supabase local y la configuración de .env.local.";
+  if (code === "28P01") {
+    detail =
+      "PostgreSQL rechazó la credencial de la API. Ejecuta `pnpm local:env` y vuelve a arrancar.";
+  } else if (code === "EADDRINUSE") {
+    detail = `El puerto ${config.port} está ocupado. Libera el puerto y vuelve a arrancar.`;
+  } else if (code === "42P01" || code === "3F000") {
+    detail =
+      "Faltan objetos del esquema local. Ejecuta `pnpm exec supabase migration up --local`.";
+  }
+  process.stderr.write(`No se pudo iniciar BuqFit API. ${detail}\n`);
   await pool.end();
   process.exitCode = 1;
 }

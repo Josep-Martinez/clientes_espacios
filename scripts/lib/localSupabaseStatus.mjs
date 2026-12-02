@@ -27,6 +27,18 @@ export function requireLoopbackUrl(value, label) {
   return parsed;
 }
 
+export function describeLocalSupabaseStatusFailure(stderr) {
+  if (
+    /docker (?:api|daemon|socket)|docker\.sock|docker desktop/i.test(stderr)
+  ) {
+    return "Supabase CLI no puede acceder a Docker. Abre Docker Desktop y comprueba `docker info` antes de ejecutar `pnpm db:start`.";
+  }
+  if (/not running|no such container|is stopped/i.test(stderr)) {
+    return "Supabase local está detenido o incompleto. Ejecuta `pnpm db:start`.";
+  }
+  return "No se pudo leer el estado de Supabase local. Ejecuta `pnpm db:start` y revisa el diagnóstico de la CLI.";
+}
+
 export function readLocalSupabaseStatus() {
   const result = spawnSync(
     pnpmCommand,
@@ -40,9 +52,7 @@ export function readLocalSupabaseStatus() {
     },
   );
   if (result.error || result.status !== 0) {
-    throw new Error(
-      "No se pudo leer el estado de Supabase local. Inicia la pila con `pnpm local:start` y comprueba Docker.",
-    );
+    throw new Error(describeLocalSupabaseStatusFailure(result.stderr ?? ""));
   }
   return parseStatusEnv(result.stdout);
 }
