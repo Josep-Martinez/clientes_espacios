@@ -29,7 +29,8 @@ export function translate(
   key: MessageKey,
   values: Record<string, string | number> = {},
 ): string {
-  const template = (language === "en" ? en[key] : es[key]) as string;
+  const translated = language === "en" ? en[key] : es[key];
+  const template = typeof translated === "string" ? translated : key;
   return template.replace(/\{([a-zA-Z][\w]*)\}/g, (_match, name: string) =>
     String(values[name] ?? `{${name}}`),
   );
