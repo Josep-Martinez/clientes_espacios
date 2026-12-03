@@ -42,8 +42,8 @@
 }
 .bf-brand-mark {
   display: block;
-  width: 38px;
-  height: 38px;
+  width: 144px;
+  height: auto;
   object-fit: contain;
 }
 .bf-nav {
@@ -1783,8 +1783,8 @@
     font-size: 1.5rem;
   }
   .bf-brand-mark {
-    width: 34px;
-    height: 34px;
+    width: 126px;
+    height: auto;
   }
   .bf-profile-copy {
     display: none;

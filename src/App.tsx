@@ -511,9 +511,8 @@ export default function App() {
             alt=""
             aria-hidden="true"
             className="bf-brand-mark"
-            src="/buqfit-mark.png"
+            src="/logos/buqfit-logo.svg"
           />
-          <span>BuqFit</span>
         </button>
         <nav aria-label={t("Navegación principal")} className="bf-nav">
           <button

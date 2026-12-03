@@ -1,5 +1,9 @@
 # BuqFit · reservas de bienestar
 
+<p align="center">
+  <img src="public/logos/buqfit-logo.svg" alt="Logo de BuqFit" width="260" />
+</p>
+
 BuqFit conecta a clientes, profesionales de bienestar y gestores de espacios. Esta primera versión funcional conserva la interfaz React y usa una API Fastify local, PostgreSQL gestionado por Supabase CLI y perfiles semilla; los pagos se simulan dentro del servidor.
 
 La API es la autoridad para la sesión de demo, permisos, disponibilidad, precio, retenciones, reservas y pagos. La interfaz llama a `/api` mediante el proxy local de Vite. El selector de perfiles semilla sigue siendo el acceso de la aplicación; Supabase Auth local está habilitado para probar el ciclo real de registro, inicio y cierre de sesión sin conectarse a la aplicación ni a una instancia hospedada. No hay ningún cliente `@supabase/supabase-js`: el navegador no consulta directamente las tablas de BuqFit.
