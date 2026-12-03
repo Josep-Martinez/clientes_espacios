@@ -32,6 +32,8 @@ import { ProfessionalServicesPanel } from "./views/ProfessionalServicesPanel.tsx
 import { CredentialReviewView } from "./views/CredentialReviewView.tsx";
 import { ClientProfileEditor } from "./views/ClientProfileEditor.tsx";
 import { useI18n } from "./i18n/index.tsx";
+import type { LanguagePreference } from "./i18n/core.ts";
+import { ViewErrorBoundary } from "./components/ViewErrorBoundary.tsx";
 
 type Page =
   | "explore"
@@ -591,20 +593,6 @@ export default function App() {
             {t("Cómo funciona")}
           </button>
         </nav>
-        <label className="bf-language-control">
-          <span>{t("Idioma")}</span>
-          <select
-            aria-label={t("Idioma")}
-            onChange={(event) =>
-              setPreference(event.currentTarget.value as "auto" | "es" | "en")
-            }
-            value={preference}
-          >
-            <option value="auto">{t("Automático")}</option>
-            <option value="es">{t("Español")}</option>
-            <option value="en">{t("Inglés")}</option>
-          </select>
-        </label>
         <button
           aria-label={
             actor
@@ -760,7 +748,25 @@ export default function App() {
               hasRole(actor, "credential_reviewer") && (
                 <CredentialReviewView onFeedback={setFeedback} />
               )}
-            {page === "how-it-works" && <HowItWorksView />}
+            {page === "how-it-works" && (
+              <ViewErrorBoundary
+                key={language}
+                fallback={
+                  <section className="bf-panel bf-view-error" role="alert">
+                    <p>{t("Se ha producido un error. Inténtalo de nuevo.")}</p>
+                    <button
+                      className="bf-button bf-button-outline"
+                      onClick={() => setPage("explore")}
+                      type="button"
+                    >
+                      {t("Explorar")}
+                    </button>
+                  </section>
+                }
+              >
+                <HowItWorksView />
+              </ViewErrorBoundary>
+            )}
           </>
         )}
       </main>
@@ -775,6 +781,8 @@ export default function App() {
           actor={actor}
           profiles={profiles}
           busy={busy}
+          preference={preference}
+          onPreferenceChange={setPreference}
           onClose={() => setSessionOpen(false)}
           onSelect={signIn}
           onSignOut={actor ? signOut : undefined}
@@ -844,6 +852,8 @@ function ProfileDialog({
   actor,
   profiles,
   busy,
+  preference,
+  onPreferenceChange,
   onClose,
   onSelect,
   onSignOut,
@@ -851,6 +861,8 @@ function ProfileDialog({
   actor: BuqFitActor | null;
   profiles: DemoProfile[];
   busy: boolean;
+  preference: LanguagePreference;
+  onPreferenceChange: (preference: LanguagePreference) => void;
   onClose: () => void;
   onSelect: (profileId: string) => void;
   onSignOut?: () => void;
@@ -890,6 +902,22 @@ function ProfileDialog({
             "Elige un perfil local para probar BuqFit. Las reservas y los datos del perfil cliente se guardan en la base de datos local.",
           )}
         </p>
+        <div className="bf-profile-language-setting">
+          <label htmlFor="bf-language-preference">{t("Idioma")}</label>
+          <select
+            id="bf-language-preference"
+            onChange={(event) => {
+              const selected = event.currentTarget.value;
+              if (selected === "auto" || selected === "es" || selected === "en")
+                onPreferenceChange(selected);
+            }}
+            value={preference}
+          >
+            <option value="auto">{t("Automático")}</option>
+            <option value="es">{t("Español")}</option>
+            <option value="en">{t("Inglés")}</option>
+          </select>
+        </div>
         <div className="bf-profile-list">
           {profiles.map((profile) => (
             <button

@@ -67,32 +67,6 @@
   background: #e9eee3;
   color: #183d31;
 }
-.bf-language-control {
-  display: grid;
-  justify-items: start;
-  gap: 3px;
-  color: #64746c;
-  font-size: 0.62rem;
-  font-weight: 750;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-.bf-language-control select {
-  min-height: 36px;
-  padding: 0 28px 0 10px;
-  border: 1px solid #dce3d8;
-  border-radius: 9px;
-  background: #fffefa;
-  color: #19332e;
-  font: inherit;
-  font-size: 0.78rem;
-  letter-spacing: normal;
-  text-transform: none;
-}
-.bf-language-control select:focus-visible {
-  outline: 3px solid #a4c65d;
-  outline-offset: 2px;
-}
 .bf-count {
   display: inline-grid;
   min-width: 20px;
@@ -1604,6 +1578,50 @@
   color: #718077;
   font-size: 0.79rem;
 }
+.bf-profile-language-setting {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 15px;
+  border: 1px solid #dce3d8;
+  border-radius: 14px;
+  background: #f7f8f2;
+}
+.bf-profile-language-setting label {
+  color: #53675e;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.bf-profile-language-setting select {
+  box-sizing: border-box;
+  width: min(100%, 320px);
+  min-height: 46px;
+  padding: 0 13px;
+  border: 1px solid #d8e1d5;
+  border-radius: 11px;
+  background: #fffefa;
+  color: #19332e;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+.bf-profile-language-setting select:focus-visible {
+  outline: 3px solid #a4c65d;
+  outline-offset: 2px;
+}
+.bf-view-error {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  min-height: 180px;
+  align-content: center;
+}
+.bf-view-error p {
+  margin: 0;
+}
 .bf-profile-list {
   display: grid;
   gap: 8px;
@@ -1751,11 +1769,6 @@
     grid-column: 2;
     grid-row: 1;
   }
-  .bf-language-control {
-    grid-column: 3;
-    grid-row: 1;
-    justify-self: end;
-  }
   .bf-hero {
     grid-template-columns: 1fr minmax(260px, 0.65fr);
     gap: 24px;
@@ -1792,16 +1805,6 @@
   .bf-profile {
     gap: 2px;
     padding: 4px;
-  }
-  .bf-language-control {
-    font-size: 0.55rem;
-  }
-  .bf-language-control select {
-    min-height: 34px;
-    max-width: 88px;
-    padding-left: 7px;
-    padding-right: 20px;
-    font-size: 0.7rem;
   }
   .bf-nav {
     gap: 0;

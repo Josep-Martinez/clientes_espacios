@@ -3,7 +3,7 @@ import type { MessageKey } from "../i18n/messages.ts";
 
 export function HowItWorksView() {
   const { t } = useI18n();
-  const copy = (key: string) => t(key as MessageKey);
+  const copy = (key: MessageKey) => t(key);
   const bookingSteps = [
     {
       number: "01",

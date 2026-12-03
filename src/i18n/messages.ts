@@ -384,6 +384,8 @@ export const en = {
   "{count} reserva": "{count} booking",
   "{count} reservas": "{count} bookings",
   "Elige una opción viable": "Choose a viable option",
+  "Selecciona servicio, modalidad y horario. El servidor comprueba la agenda, el desplazamiento y la compatibilidad del espacio.":
+    "Choose a service, format and time. The server checks the schedule, travel time and space compatibility.",
   "Revisa el total": "Review the total",
   "El profesional puede pedir información al cliente o al gestor vinculado a una reserva. El destinatario puede leerla; aquí no hay chat ni respuestas.":
     "The professional can request information from the client or manager linked to a booking. Recipients can read it; there is no chat or reply here.",
