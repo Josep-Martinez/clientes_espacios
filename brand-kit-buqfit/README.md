@@ -2,12 +2,13 @@
 
 Todos los logotipos e iconos están reconstruidos con geometría vectorial exacta (arcos circulares y rectas puras en SVG) y renderizados en ultra alta definición (hasta 4K / `3600×1200 px` y `2048×2048 px`), centrados y organizados en **tres variantes de fondo**:
 
-1. **`sin-fondo/` (Transparente):** Para integrar libremente en cabeceras, *navbars*, vídeos o componentes UI. Incluye la versión **Lima + Blanco** (ideal sobre fondos oscuros) y **Lima + Verde Bosque** (ideal sobre fondos claros).
+1. **`sin-fondo/` (Transparente):** Para integrar libremente en cabeceras, _navbars_, vídeos o componentes UI. Incluye la versión **Lima + Blanco** (ideal sobre fondos oscuros) y **Lima + Verde Bosque** (ideal sobre fondos claros).
 2. **`fondo-verde/` (`#1E372F`):** Versión principal de marca sobre fondo verde bosque sólido.
 3. **`fondo-blanco/` (`#FFFFFF`):** Versión adaptada sobre fondo blanco puro (sustituyendo los elementos blancos por verde bosque `#1E372F` para garantizar máximo contraste y legibilidad).
 4. **`webapp-favicons/`:** Favicons `.ico` / `.png`, Apple Touch Icon e imagen Open Graph (`1200×630 px`). El manifiesto `site.webmanifest` está en la raíz del paquete.
 
 ## Paleta de Colores Oficial
+
 - **Verde Bosque (Fondo / Oscuro):** `#1E372F` (`rgb(30, 55, 47)`)
 - **Verde Lima (Acento / Tipografía):** `#DCEE90` (`rgb(220, 238, 144)`)
 - **Blanco Puro (Contraste):** `#FFFFFF` (`rgb(255, 255, 255)`)
