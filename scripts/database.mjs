@@ -9,6 +9,7 @@ import {
   ensureLocalDatabaseEnv,
   readLocalDatabaseEnv,
 } from "./lib/localDatabase.mjs";
+import { withDatabaseLifecycleLock } from "./lib/databaseLocks.mjs";
 
 const { Client } = pg;
 const isWindows = process.platform === "win32";
@@ -69,36 +70,38 @@ async function configureRuntimeRole(client, password) {
 }
 
 async function seedEmptyDatabase(client) {
-  await client.query(`CREATE TABLE IF NOT EXISTS public.buqfit_seed_runs (
-    name text PRIMARY KEY,
-    applied_at timestamptz NOT NULL DEFAULT now()
-  )`);
-  const marker = await client.query(
-    "SELECT 1 FROM public.buqfit_seed_runs WHERE name='development'",
-  );
-  if (marker.rowCount) return;
-  const existing = await client.query(
-    "SELECT to_regclass('buqfit.actors') IS NOT NULL AND EXISTS (SELECT 1 FROM buqfit.actors) AS has_data",
-  );
-  if (existing.rows[0]?.has_data) {
-    process.stdout.write(
-      "La base ya contiene actores; no se cargan semillas para proteger los datos existentes.\n",
+  await withDatabaseLifecycleLock(client, async () => {
+    await client.query(`CREATE TABLE IF NOT EXISTS public.buqfit_seed_runs (
+      name text PRIMARY KEY,
+      applied_at timestamptz NOT NULL DEFAULT now()
+    )`);
+    const marker = await client.query(
+      "SELECT 1 FROM public.buqfit_seed_runs WHERE name='development'",
     );
-    return;
-  }
+    if (marker.rowCount) return;
+    const existing = await client.query(
+      "SELECT to_regclass('buqfit.actors') IS NOT NULL AND EXISTS (SELECT 1 FROM buqfit.actors) AS has_data",
+    );
+    if (existing.rows[0]?.has_data) {
+      process.stdout.write(
+        "La base ya contiene actores; no se cargan semillas para proteger los datos existentes.\n",
+      );
+      return;
+    }
 
-  await client.query("BEGIN");
-  try {
-    await client.query(await readFile("db/seed.sql", "utf8"));
-    await client.query(
-      "INSERT INTO public.buqfit_seed_runs(name) VALUES('development') ON CONFLICT DO NOTHING",
-    );
-    await client.query("COMMIT");
-    process.stdout.write("Datos ficticios de desarrollo cargados.\n");
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  }
+    await client.query("BEGIN");
+    try {
+      await client.query(await readFile("db/seed.sql", "utf8"));
+      await client.query(
+        "INSERT INTO public.buqfit_seed_runs(name) VALUES('development') ON CONFLICT DO NOTHING",
+      );
+      await client.query("COMMIT");
+      process.stdout.write("Datos ficticios de desarrollo cargados.\n");
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    }
+  });
 }
 
 async function startDatabase() {
@@ -176,7 +179,7 @@ async function backupDatabase() {
   process.stdout.write(`Copia de PostgreSQL creada en ${path}.\n`);
 }
 
-async function runRestore(args, archivePath) {
+async function runRestore(args, archivePath, { captureStdout = false } = {}) {
   await new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(
       "docker",
@@ -193,15 +196,22 @@ async function runRestore(args, archivePath) {
       ],
       {
         cwd: process.cwd(),
-        stdio: ["pipe", "ignore", "pipe"],
+        stdio: ["pipe", captureStdout ? "pipe" : "ignore", "pipe"],
         shell: isWindows,
       },
     );
     let stderr = "";
+    let stdout = "";
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk) => {
       stderr += chunk;
     });
+    if (captureStdout) {
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", (chunk) => {
+        stdout += chunk;
+      });
+    }
     child.on("error", rejectPromise);
     child.stdin.on("error", (error) => {
       if (error?.code === "EPIPE") return;
@@ -211,7 +221,7 @@ async function runRestore(args, archivePath) {
       );
     });
     child.on("close", (code) => {
-      if (code === 0) resolvePromise();
+      if (code === 0) resolvePromise(stdout);
       else {
         const categories = [
           ["permisos", /permission denied|must be superuser/i],
@@ -242,6 +252,18 @@ async function runRestore(args, archivePath) {
   });
 }
 
+function readArchiveTableDataEntries(restoreList) {
+  return new Set(
+    restoreList
+      .split(/\r?\n/)
+      .map((line) =>
+        line.match(/^\d+;\s+\d+\s+\d+\s+TABLE DATA\s+buqfit\s+(\S+)/),
+      )
+      .filter(Boolean)
+      .map(([, tableName]) => tableName),
+  );
+}
+
 async function importLegacyDatabase(archiveArgument) {
   if (!archiveArgument) {
     throw new Error("Indica la ruta de la copia .dump que quieres importar.");
@@ -253,70 +275,125 @@ async function importLegacyDatabase(archiveArgument) {
   }
   await ensureLocalDatabaseEnv();
   runCompose(["up", "-d", "--wait"]);
-  await runRestore(["pg_restore", "--list"], archivePath);
-  const env = await readLocalDatabaseEnv();
-  let restoreTables;
-  await withClient(env.DATABASE_ADMIN_URL, async (client) => {
-    await applyMigrations(client);
-    await configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD);
-    const { rows } = await client.query(
-      "SELECT tablename FROM pg_tables WHERE schemaname='buqfit' ORDER BY tablename",
-    );
-    // This reference table is populated by the migration and is already present in the archive.
-    // Restoring both copies would collide on its composite primary key.
-    restoreTables = rows
-      .map(({ tablename }) => tablename)
-      .filter((tablename) => tablename !== "professional_qualification_rules");
-    const tablesWithData = [];
-    for (const tablename of restoreTables) {
-      const safeName = tablename.replaceAll('"', '""');
-      const result = await client.query(
-        `SELECT EXISTS (SELECT 1 FROM buqfit."${safeName}" LIMIT 1) AS has_data`,
-      );
-      if (result.rows[0].has_data) tablesWithData.push(tablename);
-    }
-    if (tablesWithData.length > 0) {
-      throw new Error(
-        "La base de destino ya contiene datos de BuqFit; se cancela la importación para evitar mezclarlos o sobrescribirlos.",
-      );
-    }
+  const restoreList = await runRestore(["pg_restore", "--list"], archivePath, {
+    captureStdout: true,
   });
-  await runRestore(
-    [
-      "pg_restore",
-      "--data-only",
-      "--schema=buqfit",
-      "--no-owner",
-      "--no-acl",
-      "--disable-triggers",
-      "--single-transaction",
-      "--exit-on-error",
-      ...restoreTables.flatMap((tablename) => ["--table", tablename]),
-      "-U",
-      "postgres",
-      "-d",
-      "buqfit",
-    ],
-    archivePath,
-  );
+  const archiveTables = readArchiveTableDataEntries(restoreList);
+  const env = await readLocalDatabaseEnv();
   await withClient(env.DATABASE_ADMIN_URL, async (client) => {
-    await client.query(`CREATE TABLE IF NOT EXISTS public.buqfit_seed_runs (
-      name text PRIMARY KEY,
-      applied_at timestamptz NOT NULL DEFAULT now()
-    )`);
-    await client.query(
-      "INSERT INTO public.buqfit_seed_runs(name) VALUES('development') ON CONFLICT DO NOTHING",
-    );
-    const { rows } = await client.query(`
-      SELECT
-        (SELECT count(*) FROM buqfit.actors)::integer AS actors,
-        (SELECT count(*) FROM buqfit.orders)::integer AS orders,
-        (SELECT count(*) FROM buqfit.booking_occurrences)::integer AS bookings,
-        (SELECT count(*) FROM buqfit.professional_private_documents)::integer AS private_documents
-    `);
-    process.stdout.write(
-      `Datos de BuqFit restaurados: ${rows[0].actors} actores, ${rows[0].orders} pedidos, ${rows[0].bookings} reservas y ${rows[0].private_documents} documentos privados.\n`,
-    );
+    await withDatabaseLifecycleLock(client, async () => {
+      await applyMigrations(client);
+      const { rows } = await client.query(
+        "SELECT tablename FROM pg_tables WHERE schemaname='buqfit' ORDER BY tablename",
+      );
+      const restoreTables = rows.map(({ tablename }) => tablename);
+      // This catalog is migration-owned. Keep its canonical values from the new schema.
+      const dataTables = restoreTables.filter(
+        (tablename) => tablename !== "professional_qualification_rules",
+      );
+      const missingTables = restoreTables.filter(
+        (tablename) => !archiveTables.has(tablename),
+      );
+      const unexpectedTables = [...archiveTables].filter(
+        (tablename) => !restoreTables.includes(tablename),
+      );
+      if (missingTables.length > 0 || unexpectedTables.length > 0) {
+        throw new Error(
+          "La copia y el esquema de destino no contienen las mismas tablas de BuqFit. No se inicia la importación; revisa la copia antes de continuar.",
+        );
+      }
+
+      const qualificationRules = await client.query(
+        "SELECT count(*)::integer AS count FROM buqfit.professional_qualification_rules",
+      );
+      if (qualificationRules.rows[0].count === 0) {
+        throw new Error(
+          "El catálogo de requisitos del esquema nuevo está vacío. Se cancela la importación para proteger las referencias de BuqFit.",
+        );
+      }
+
+      await configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD);
+      await client.query("ALTER ROLE buqfit_runtime NOLOGIN");
+      try {
+        const sessions = await client.query(
+          `SELECT count(*)::integer AS count
+             FROM pg_stat_activity
+            WHERE datname=current_database()
+              AND pid<>pg_backend_pid()
+              AND backend_type='client backend'`,
+        );
+        if (sessions.rows[0].count > 0) {
+          throw new Error(
+            "Hay otra conexión abierta a la base. Detén la API y cierra las herramientas de PostgreSQL antes de importar.",
+          );
+        }
+
+        const tablesWithData = [];
+        for (const tablename of restoreTables) {
+          if (tablename === "professional_qualification_rules") continue;
+          const safeName = tablename.replaceAll('"', '""');
+          const result = await client.query(
+            `SELECT EXISTS (SELECT 1 FROM buqfit."${safeName}" LIMIT 1) AS has_data`,
+          );
+          if (result.rows[0].has_data) tablesWithData.push(tablename);
+        }
+        if (tablesWithData.length > 0) {
+          throw new Error(
+            "La base de destino ya contiene datos de BuqFit; se cancela la importación para evitar mezclarlos o sobrescribirlos.",
+          );
+        }
+
+        await runRestore(
+          [
+            "pg_restore",
+            "--data-only",
+            "--schema=buqfit",
+            "--no-owner",
+            "--no-acl",
+            "--single-transaction",
+            "--exit-on-error",
+            ...dataTables.flatMap((tablename) => ["--table", tablename]),
+            "-U",
+            "postgres",
+            "-d",
+            "buqfit",
+          ],
+          archivePath,
+        );
+
+        const invalidConstraints = await client.query(
+          `SELECT count(*)::integer AS count
+             FROM pg_constraint
+            WHERE contype='f' AND connamespace='buqfit'::regnamespace
+              AND NOT convalidated`,
+        );
+        if (invalidConstraints.rows[0].count > 0) {
+          throw new Error(
+            "La importación dejó relaciones de clave foránea sin validar.",
+          );
+        }
+
+        await client.query(`CREATE TABLE IF NOT EXISTS public.buqfit_seed_runs (
+          name text PRIMARY KEY,
+          applied_at timestamptz NOT NULL DEFAULT now()
+        )`);
+        await client.query(
+          "INSERT INTO public.buqfit_seed_runs(name) VALUES('development') ON CONFLICT DO NOTHING",
+        );
+        const counts = await client.query(`
+          SELECT
+            (SELECT count(*) FROM buqfit.actors)::integer AS actors,
+            (SELECT count(*) FROM buqfit.orders)::integer AS orders,
+            (SELECT count(*) FROM buqfit.booking_occurrences)::integer AS bookings,
+            (SELECT count(*) FROM buqfit.professional_private_documents)::integer AS private_documents
+        `);
+        process.stdout.write(
+          `Importación validada en ${dataTables.length} tablas de BuqFit. Datos restaurados: ${counts.rows[0].actors} actores, ${counts.rows[0].orders} pedidos, ${counts.rows[0].bookings} reservas y ${counts.rows[0].private_documents} documentos privados.\n`,
+        );
+      } finally {
+        await configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD);
+      }
+    });
   });
 }
 

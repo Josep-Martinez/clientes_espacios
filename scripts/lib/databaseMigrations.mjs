@@ -1,20 +1,19 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { withDatabaseLifecycleLock } from "./databaseLocks.mjs";
 
 const migrationsDirectory = resolve(process.cwd(), "db/migrations");
 const migrationTable = "public.buqfit_schema_migrations";
-const advisoryLockId = 881_204_771;
 
 export async function applyMigrations(client) {
-  await client.query(`CREATE TABLE IF NOT EXISTS ${migrationTable} (
-    name text PRIMARY KEY,
-    checksum text NOT NULL,
-    applied_at timestamptz NOT NULL DEFAULT now()
-  )`);
-  await client.query("SELECT pg_advisory_lock($1)", [advisoryLockId]);
+  await withDatabaseLifecycleLock(client, async () => {
+    await client.query(`CREATE TABLE IF NOT EXISTS ${migrationTable} (
+      name text PRIMARY KEY,
+      checksum text NOT NULL,
+      applied_at timestamptz NOT NULL DEFAULT now()
+    )`);
 
-  try {
     const names = (await readdir(migrationsDirectory))
       .filter((name) => name.endsWith(".sql"))
       .sort();
@@ -46,7 +45,5 @@ export async function applyMigrations(client) {
         throw error;
       }
     }
-  } finally {
-    await client.query("SELECT pg_advisory_unlock($1)", [advisoryLockId]);
-  }
+  });
 }

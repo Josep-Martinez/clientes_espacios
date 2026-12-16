@@ -155,5 +155,10 @@ export function requireLoopbackUrl(value, label) {
   ) {
     throw new Error(`${label} debe apuntar a PostgreSQL local en loopback.`);
   }
+  if (url.search) {
+    throw new Error(
+      `${label} no puede incluir parámetros de conexión; usa la URL local generada por BuqFit.`,
+    );
+  }
   return url;
 }

@@ -85,7 +85,7 @@ En la migración local:
 - Asignar puntos reales a los espacios semilla y convertir las zonas semilla en áreas administrativas canónicas.
 - No inventar puntos residenciales exactos de profesionales o clientes de prueba; usar puntos sintéticos claramente marcados para seeds.
 - Crear índices espaciales y restricciones de coordenadas válidas. Dejar áreas online sin punto de ruta.
-- Actualizar `src/types/database.types.ts` con el generador del repositorio y revisar que las consultas del runtime sigan usando el esquema privado `buqfit`.
+- Actualizar los tipos mantenidos por el servicio en `server/database-types.ts` a partir de la nueva migración SQL y comprobarlos con `pnpm typecheck`. Este repositorio no genera tipos desde PostgreSQL. Revisar que las consultas del runtime sigan usando el esquema privado `buqfit`.
 - Retirar columnas sintéticas en una migración posterior, cuando no queden referencias en código, seeds ni tests.
 
 No hace falta descargar límites geográficos completos de todos los barrios para lanzar Valencia. Empezar con códigos y jerarquía administrativa; añadir polígonos solo si una función posterior los necesita.

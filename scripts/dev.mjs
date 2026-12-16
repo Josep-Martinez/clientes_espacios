@@ -18,6 +18,27 @@ if (database.status !== 0) {
   process.exit(database.status ?? 1);
 }
 
+async function isBuqFitApiAvailable() {
+  const apiUrl = `http://127.0.0.1:${process.env.API_PORT ?? 3001}/api/health`;
+  const response = await fetch(apiUrl, {
+    signal: AbortSignal.timeout(500),
+  });
+  if (!response.ok) return false;
+  const payload = await response.json();
+  return payload?.success === true && payload?.data?.service === "BuqFit API";
+}
+
+try {
+  if (await isBuqFitApiAvailable()) {
+    process.stderr.write(
+      `Ya hay una API BuqFit en 127.0.0.1:${process.env.API_PORT ?? 3001}. Detén ese proceso y vuelve a ejecutar pnpm dev para asegurar que la API use la base recién preparada.\n`,
+    );
+    process.exit(1);
+  }
+} catch {
+  // No API is listening yet; start the normal local server below.
+}
+
 process.stdout.write("Actualizando reservas demo del calendario local…\n");
 const calendarRefresh = spawnSync(
   pnpmCommand,
@@ -38,16 +59,6 @@ if (calendarRefresh.status !== 0) {
   process.exit(calendarRefresh.status ?? 1);
 }
 
-async function isBuqFitApiAvailable() {
-  const apiUrl = `http://127.0.0.1:${process.env.API_PORT ?? 3001}/api/health`;
-  const response = await fetch(apiUrl, {
-    signal: AbortSignal.timeout(500),
-  });
-  if (!response.ok) return false;
-  const payload = await response.json();
-  return payload?.success === true && payload?.data?.service === "BuqFit API";
-}
-
 async function isBuqFitWebAvailable() {
   const webUrl = `http://127.0.0.1:${process.env.VITE_PORT ?? 5173}/`;
   const response = await fetch(webUrl, {
@@ -58,34 +69,20 @@ async function isBuqFitWebAvailable() {
   return html.includes("BuqFit") && html.includes("/src/main.tsx");
 }
 
-let reuseApi = false;
 let reuseWeb = false;
-try {
-  reuseApi = await isBuqFitApiAvailable();
-} catch {
-  // No API is listening yet; start the normal local server below.
-}
 try {
   reuseWeb = await isBuqFitWebAvailable();
 } catch {
   // No BuqFit web server is listening yet; start Vite below.
 }
 
-if (reuseApi) {
-  process.stdout.write(
-    `API BuqFit ya disponible en 127.0.0.1:${process.env.API_PORT ?? 3001}; se reutiliza.\n`,
-  );
-}
 if (reuseWeb) {
   process.stdout.write(
     `BuqFit web ya disponible en 127.0.0.1:${process.env.VITE_PORT ?? 5173}; se reutiliza.\n`,
   );
 }
 
-const scripts = [
-  ...(reuseApi ? [] : ["dev:api"]),
-  ...(reuseWeb ? [] : ["dev:web"]),
-];
+const scripts = ["dev:api", ...(reuseWeb ? [] : ["dev:web"])];
 if (scripts.length === 0) process.exit(0);
 
 const children = scripts.map((script) =>

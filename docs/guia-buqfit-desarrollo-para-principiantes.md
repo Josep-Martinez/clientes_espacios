@@ -1,6 +1,6 @@
 # Guía de desarrollo de BuqFit para principiantes
 
-> Estado revisado el 16 de diciembre de 2026. PostgreSQL local está activo y la importación del respaldo se completó. No se ejecutó la batería de pruebas.
+> Estado revisado el 16 de diciembre de 2026. La base local y la importación histórica ya están preparadas. Esta guía describe también cómo repetir una importación segura desde un respaldo.
 
 ## 1. Qué encontré
 
@@ -17,11 +17,9 @@ BuqFit ya tiene web y API propias. La configuración de desarrollo usa PostgreSQ
 | Móvil | Todavía no hay proyecto nativo, Capacitor o Expo. |
 | CI | `.github/workflows/quality.yml` valida el destino y el nombre de la rama, comprueba que incluya `staging`, exige descripción y comprobaciones en la PR, inicia PostgreSQL en Docker y ejecuta el control de calidad. |
 
-La base activa usa el volumen Docker `buqfit_postgres_data`. La importación se comprobó con 12 actores, 32 pedidos, 32 reservas y 0 documentos privados. El respaldo incluye las 37 tablas de BuqFit. El catálogo de requisitos ya se crea con una migración y sus 40 filas coinciden con las del respaldo, así que no se cargó dos veces. Se conservan el volumen antiguo y la copia lógica `backups/buqfit-legacy-postgres.dump`. También se creó una copia de la base nativa en `backups/buqfit-2026-12-16T15-42-25.282Z.dump`. Las copias están protegidas y excluidas de Git. Las tablas de cuentas internas, archivos y secretos del sistema antiguo no tenían datos de usuario.
+La base activa usa el volumen Docker `buqfit_postgres_data`. La importación se comprobó con 12 actores, 32 pedidos, 32 reservas y 0 documentos privados. El respaldo incluye las 37 tablas de BuqFit. El catálogo de requisitos se gestiona mediante una migración y se conserva como dato canónico del esquema nuevo. Se conservan el volumen antiguo y la copia lógica `backups/buqfit-legacy-postgres.dump`. También se creó una copia de la base nativa en `backups/buqfit-2026-12-16T15-42-25.282Z.dump`. Las copias están protegidas y excluidas de Git. Las tablas de cuentas internas, archivos y secretos del sistema antiguo no tenían datos de usuario.
 
 Durante la importación se conserva también la base parcial `buqfit_partial_import_backup`, creada al corregir un primer intento interrumpido. La aplicación no la usa. No la borres mientras quieras mantener esa copia adicional.
-
-Al comenzar este trabajo estaba en `feature/guia-desarrollo-postgres`, creada desde `staging`, con cambios previos locales en README y en esta guía. `main`, `staging` y el remoto `origin` ya existían. No se han publicado estos cambios ni creado otro repositorio.
 
 El archivo `.env.local` anterior no se usa con PostgreSQL nativo. Sus datos no se imprimen ni se mezclan con las credenciales nuevas, que se generan en `.env.docker.local`.
 
@@ -78,6 +76,8 @@ pnpm dev
 ```
 
 `pnpm dev` inicia PostgreSQL local, aplica las migraciones pendientes y carga los datos ficticios solo si la base está vacía. Después actualiza las fechas de demostración y arranca la API y la web. Así, con Docker Desktop ya abierto, necesitas un solo comando para levantar la base y BuqFit. Abre <http://127.0.0.1:5173>; la API está en <http://127.0.0.1:3001>.
+
+Si una API BuqFit ya responde en el puerto `3001`, el lanzador se detiene y te pide cerrarla primero. Así no reutiliza un proceso que quizá siga conectado a una base anterior. Pulsa `Ctrl+C` en la terminal de esa API y luego vuelve a ejecutar `pnpm dev`.
 
 Para el uso diario basta con:
 
@@ -148,15 +148,31 @@ Al arrancar por primera vez, el script genera `.env.docker.local` con contraseñ
 
 ## 7. Migraciones y conservación de datos
 
-Una migración es un archivo SQL pequeño que cambia tablas. Las migraciones nuevas van en `db/migrations/` y se aplican con `pnpm db:migrate`. El sistema registra el nombre y la huella SHA-256 de cada archivo en `public.buqfit_schema_migrations`. Si una migración aplicada cambia, el comando se detiene: añade otro archivo en lugar de editarla. Actualiza los tipos TypeScript cuando cambie el esquema.
+Una migración es un archivo SQL pequeño que cambia tablas. Las migraciones nuevas van en `db/migrations/` y se aplican con `pnpm db:migrate`. El sistema registra el nombre y la huella SHA-256 de cada archivo en `public.buqfit_schema_migrations`. Si una migración aplicada cambia, el comando se detiene: añade otro archivo en lugar de editarla. Actualiza los tipos mantenidos en `server/database-types.ts` cuando cambie el esquema y ejecuta `pnpm typecheck`. No hay generador de tipos de Supabase en este repositorio.
 
-La base anterior ya se respaldó antes de detener sus contenedores. El archivo privado `backups/buqfit-legacy-postgres.dump` es una copia PostgreSQL verificable y sus datos ya están importados en la base activa. Si en el futuro preparas una instalación vacía desde esa copia, ejecuta el importador antes de `pnpm db:start`, porque el arranque normal carga datos ficticios en una base vacía:
+### Importar datos de una instalación antigua
+
+BuqFit ya no incluye el CLI, los servicios ni las dependencias de Supabase. Esta exportación solo es necesaria si aún conservas una instalación local antigua y quieres llevar sus datos a una copia nueva del proyecto. El archivo debe ser un respaldo PostgreSQL personalizado, de solo datos y del esquema `buqfit`, que es el formato que acepta el importador.
+
+En el checkout antiguo, arranca su PostgreSQL local y confirma que usa el puerto `55432` indicado en `supabase/config.toml`. Asegúrate de que otra base local no esté usando ese puerto. Desde la carpeta antigua, ejecuta:
+
+```bash
+mkdir -p backups
+chmod 700 backups
+pg_dump --host=127.0.0.1 --port=55432 --username=postgres --dbname=postgres --format=custom --data-only --schema=buqfit --file=backups/buqfit-legacy-postgres.dump --password
+```
+
+`pg_dump` pedirá la contraseña en la terminal. Usa el cliente PostgreSQL 17 y no escribas la contraseña directamente en el comando. Copia el archivo `backups/buqfit-legacy-postgres.dump` a la carpeta `backups/` del checkout actual. El respaldo puede contener datos personales, así que no lo compartas ni lo añadas a Git.
+
+Antes de importar, detén la instalación antigua y cierra cualquier API o cliente PostgreSQL conectado al nuevo destino. En el checkout actual, ejecuta la importación antes de `pnpm db:start` o `pnpm dev`, porque el arranque normal puede cargar datos ficticios en una base vacía:
 
 ```bash
 pnpm db:import-legacy backups/buqfit-legacy-postgres.dump
 ```
 
-El importador valida la copia, aplica el esquema nuevo y cancela si encuentra datos de BuqFit en el destino. Restaura los datos del esquema de negocio en una sola transacción para evitar una importación parcial. No borra ni reutiliza el volumen antiguo. Conserva el archivo de copia hasta que hayas confirmado que la app arranca y puedas crear otra copia con `pnpm db:backup`.
+El importador comprueba que la lista de tablas del respaldo coincide con el esquema actual y que el destino está vacío. Conserva el catálogo `professional_qualification_rules` que mantiene la migración nueva, en vez de reemplazarlo por el catálogo archivado. También toma el bloqueo que comparten migraciones y semillas, impide temporalmente nuevas conexiones del rol de la API, exige que no haya otras conexiones abiertas y restaura en una transacción con las claves foráneas activas. Si detecta una diferencia o una sesión abierta, cancela y te indica qué cerrar o revisar. No borra ni reutiliza el volumen antiguo.
+
+La copia histórica `backups/buqfit-legacy-postgres.dump` ya se importó en la base local activa. Conserva ese archivo hasta verificar la aplicación y crear una nueva copia con `pnpm db:backup`.
 
 No se importan componentes internos sin datos de usuario. El inventario encontró cero usuarios en el esquema de cuentas, cero secretos en el almacén local y no encontró tablas de objetos almacenados; los datos de BuqFit viven en `buqfit`. La copia completa sigue guardada por si hay que revisar otros componentes.
 
@@ -236,7 +252,7 @@ No actives servicios, pagos, cuentas ni despliegues como parte de esta fase. Par
 7. La guía de despliegue de producción está en [GUIA_POSTGRESQL_PRODUCCION.md](implementacion/GUIA_POSTGRESQL_PRODUCCION.md). Es una guía de preparación con pasos previstos y bloqueos actuales. No hay un despliegue listo para ejecutar todavía.
 8. Elegir alojamiento, archivos, copias, correo y dominio cuando haga falta un entorno público. Comparar precios y límites oficiales antes de habilitar facturación.
 
-La importación y el arranque de PostgreSQL sí se comprobaron. No se ejecutaron pruebas unitarias, de integración, compilación ni recorridos de interfaz durante esta actualización.
+El último `pnpm quality:check` local pasó. Incluyó 62 pruebas unitarias, 17 comprobaciones de integración, formato, lint, migraciones, TypeScript, compilación y seguridad. No se hizo una revisión visual manual de la web durante este cambio.
 
 ## 12. Dónde alojaría BuqFit cuando necesitemos compartirlo
 

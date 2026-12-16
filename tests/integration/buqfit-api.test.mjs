@@ -158,6 +158,25 @@ test(
       await pool.end();
     });
 
+    await t.test("el rol runtime conserva privilegios mínimos", async () => {
+      const { rows } = await pool.query(`
+        SELECT rolname,rolsuper,rolcreatedb,rolcreaterole,
+               has_column_privilege(current_user,'buqfit.actors','display_name','UPDATE') AS can_update_display_name,
+               has_column_privilege(current_user,'buqfit.actors','is_demo','UPDATE') AS can_update_demo_flag,
+               has_table_privilege(current_user,'buqfit.actors','DELETE') AS can_delete_actors,
+               has_table_privilege(current_user,'buqfit.orders','DELETE') AS can_delete_orders
+          FROM pg_roles WHERE rolname=current_user
+      `);
+      assert.equal(rows[0]?.rolname, "buqfit_runtime");
+      assert.equal(rows[0]?.rolsuper, false);
+      assert.equal(rows[0]?.rolcreatedb, false);
+      assert.equal(rows[0]?.rolcreaterole, false);
+      assert.equal(rows[0]?.can_update_display_name, true);
+      assert.equal(rows[0]?.can_update_demo_flag, false);
+      assert.equal(rows[0]?.can_delete_actors, false);
+      assert.equal(rows[0]?.can_delete_orders, false);
+    });
+
     await t.test(
       "visitante explora y las mutaciones requieren CSRF",
       async () => {
