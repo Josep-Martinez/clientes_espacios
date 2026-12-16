@@ -9,8 +9,6 @@ export default tseslint.config(
       "dist/**",
       "coverage/**",
       ".codex/**",
-      "supabase/.temp/**",
-      "supabase/.branches/**",
     ],
   },
   {

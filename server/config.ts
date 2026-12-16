@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 function loadLocalEnvironment(): void {
   try {
-    const contents = readFileSync(resolve(process.cwd(), ".env.local"), "utf8");
+    const contents = readFileSync(resolve(process.cwd(), ".env.docker.local"), "utf8");
     for (const line of contents.split(/\r?\n/)) {
       const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
       if (!match || process.env[match[1]] !== undefined) continue;
@@ -45,7 +45,7 @@ export function readServerConfig(): ServerConfig {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl)
     throw new Error(
-      "DATABASE_URL is missing. Run `pnpm local:env` after the local database reset.",
+      "DATABASE_URL is missing. Run `pnpm db:start` to prepare local PostgreSQL.",
     );
   const databaseHost = new URL(databaseUrl).hostname.replace(/^\[|\]$/g, "");
   if (

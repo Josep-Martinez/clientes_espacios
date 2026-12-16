@@ -9,5 +9,3 @@ AGENTS.md
 .env.local
 .env.*.local
 pnpm-lock.yaml
-supabase/.temp/
-supabase/.branches/

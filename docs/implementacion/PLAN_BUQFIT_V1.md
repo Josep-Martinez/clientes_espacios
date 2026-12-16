@@ -4,9 +4,9 @@ La siguiente ampliación geográfica está documentada en el [plan de geolocaliz
 
 ## 1. Entrega y arquitectura
 
-Convertir la demo en una aplicación con persistencia y reglas del servidor. La primera entrega se ejecuta en un solo ordenador con datos semilla, perfiles de prueba y pagos falsos. Conserva React, Vite y el diseño actual. Añade una API Node.js/TypeScript con Fastify y un PostgreSQL local mediante Supabase CLI y Docker. El frontend llama a /api mediante el proxy de Vite. La API decide permisos, disponibilidad, importes y transiciones. PostgreSQL garantiza la integridad incluso cuando dos peticiones llegan a la vez.
+Convertir la demo en una aplicación con persistencia y reglas del servidor. La primera entrega se ejecuta en un solo ordenador con datos semilla, perfiles de prueba y pagos falsos. Conserva React, Vite y el diseño actual. Añade una API Node.js/TypeScript con Fastify y PostgreSQL 17 local mediante Docker Compose. El frontend llama a /api mediante el proxy de Vite. La API decide permisos, disponibilidad, importes y transiciones. PostgreSQL garantiza la integridad incluso cuando dos peticiones llegan a la vez.
 
-En producción, propuesta de alojamiento: Supabase administrado en Frankfurt para PostgreSQL y Supabase Auth, y un servicio Node en Render Frankfurt que sirva también el build de Vite para compartir origen con /api. Separar desarrollo, pruebas y producción. Confirmar región, conectividad, capacidad de restauración, plan de copias y costes antes de contratar. Los dos proveedores están en redes distintas. Exigir TLS con verificación de certificado y verificar conexión directa o pooler de sesión según la conectividad del servidor. Las migraciones deben funcionar en local y en el entorno administrado. Mantener el esquema de negocio fuera de la Data API, sin permisos a anon/authenticated/PUBLIC. Usar credenciales distintas para migraciones y runtime, con permisos mínimos. Reusar Supabase Auth en la segunda iteración mediante una identidad externa asociada al actor interno.
+El despliegue no forma parte de la primera entrega. Mantener una API propia y PostgreSQL estándar permite elegir proveedor más adelante. Separar desarrollo, pruebas y producción; exigir TLS, credenciales de runtime con permisos mínimos, copias restaurables y sin datos semilla en producción. La región, conectividad y costes se decidirán antes de contratar.
 
 ## 2. Herramientas y repositorios
 
@@ -15,8 +15,8 @@ En producción, propuesta de alojamiento: Supabase administrado en Frankfurt par
 | React, Vite, TypeScript, pnpm | Mantener interfaz, build y dependencias | [Vite](https://github.com/vitejs/vite) |
 | Fastify y JSON Schema | HTTP, validación de entrada y serialización de respuestas | [Fastify](https://github.com/fastify/fastify) |
 | node-postgres | SQL parametrizado y transacciones en una misma conexión | [Repositorio](https://github.com/brianc/node-postgres) · [Transacciones](https://node-postgres.com/features/transactions) |
-| Supabase CLI y Docker | Postgres local reproducible y migraciones SQL | [Repositorio](https://github.com/supabase/cli) · [Guía local](https://supabase.com/docs/guides/local-development) |
-| Supabase alojado y Auth | Base y cuentas reales en la fase siguiente | [Repositorio](https://github.com/supabase/supabase) · [SDK](https://github.com/supabase/supabase-js) · [Regiones](https://supabase.com/docs/guides/platform/regions) |
+| Docker Compose | PostgreSQL local reproducible con volumen persistente y comprobación de salud | [Compose](https://docs.docker.com/compose/) |
+| PostgreSQL gestionado (pendiente de elegir) | Alojamiento futuro cuando BuqFit necesite un entorno público | Comparar proveedores, regiones, copias y precios antes de contratar |
 | Render | Opción de alojamiento del servidor y del frontend compilado | [Servicios web](https://render.com/docs/web-services) |
 | Stripe Checkout, Connect y SDK Node | Fases posteriores de cobro, onboarding y reparto | [SDK](https://github.com/stripe/stripe-node) · [Ejemplo de pago único](https://github.com/stripe-samples/checkout-one-time-payments) · [Connect](https://docs.stripe.com/connect/separate-charges-and-transfers) |
 | Node test runner | Pruebas unitarias e integración de API y base de datos | [Node.js](https://nodejs.org/api/test.html) |
@@ -89,11 +89,11 @@ Stripe Checkout admite un mínimo de 30 minutos para expires_at. Para conservar 
 
 ## 6. Orden de ejecución
 
-1. Crear scripts de arranque, .env.example sin secretos, servidor y proxy. Instalar Supabase CLI como herramienta de desarrollo. Inicializar supabase/config.toml, migraciones y seed reproducible desde el catálogo ficticio. Documentar supabase start, db reset y su pérdida de datos locales.
+1. Crear Compose y scripts `db:start`, `db:stop`, `db:migrate`, `db:backup` y `db:seed`. Mantener migraciones SQL y semillas ficticias versionadas en `db/`. No ofrecer un reset que borre datos locales.
 2. Implementar repositorios y sesión local. Sustituir las lecturas del catálogo y permisos de localStorage por la API. Mantener temporalmente las funciones puras de dominio y sus pruebas, con la decisión de reserva en el servidor.
 3. Implementar retenciones, cálculo de precio, disponibilidad y pagos falsos. Completar cancelaciones, espera, cortesía y series de múltiples fechas.
 4. Conectar las agendas, métricas, preferencias y solicitudes unidireccionales. Retirar los caminos antiguos de escritura y estados duplicados. Los datos del navegador de la demo no se migran como reservas reales.
-5. Ejecutar las pruebas, revisar permisos y concurrencia, documentar arranque desde clon limpio y registrar decisiones abiertas. Una segunda fase activa Supabase Auth enlazando identidades a actores internos. Una tercera fase integra Stripe sandbox y prepara el paso a producción.
+5. Ejecutar las pruebas, revisar permisos y concurrencia, documentar arranque desde clon limpio y registrar decisiones abiertas. Una segunda fase decide e integra un sistema de identidad propio o de proveedor, enlazando identidades a actores internos. Una tercera fase integra Stripe sandbox y prepara el paso a producción.
 
 ## 7. Encargo para el agente implementador
 

@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import pg from "pg";
 import {
-  readLocalSupabaseStatus,
+  readLocalDatabaseEnv,
   requireLoopbackUrl,
-} from "./lib/localSupabaseStatus.mjs";
+} from "./lib/localDatabase.mjs";
+import { applyMigrations } from "./lib/databaseMigrations.mjs";
 
 const { Client } = pg;
 const databaseName = `buqfit_test_${process.pid}_${randomBytes(4).toString("hex")}`;
@@ -15,32 +16,13 @@ let currentStep = "leer la configuración local";
 let adminUrl;
 let testUrl;
 
-function readEnv(contents, name) {
-  const prefix = `${name}=`;
-  const line = contents
-    .split(/\r?\n/)
-    .find((entry) => entry.startsWith(prefix));
-  return (
-    line
-      ?.slice(prefix.length)
-      .trim()
-      .replace(/^['"]|['"]$/g, "") ?? null
-  );
-}
-
 async function applySchema() {
-  const status = readLocalSupabaseStatus();
-  const statusDatabaseUrl = status.DB_URL ?? status.DATABASE_URL;
-  if (!statusDatabaseUrl) {
-    throw new Error("Supabase local no devolvió una URL de PostgreSQL.");
-  }
-  const admin = requireLoopbackUrl(
-    statusDatabaseUrl,
-    "La conexión administrativa",
-  );
+  const env = await readLocalDatabaseEnv();
+  const admin = requireLoopbackUrl(env.DATABASE_ADMIN_URL, "La conexión administrativa");
   if (
     !["postgres:", "postgresql:"].includes(admin.protocol) ||
-    admin.pathname.replace(/^\//, "") !== "postgres"
+    admin.pathname.replace(/^\//, "") !== "buqfit" ||
+    decodeURIComponent(admin.username) !== "postgres"
   ) {
     throw new Error(
       "La conexión administrativa no apunta a la base local esperada.",
@@ -48,23 +30,16 @@ async function applySchema() {
   }
   adminUrl = admin.toString();
 
-  const localEnv = await readFile(".env.local", "utf8");
-  const runtimeValue = readEnv(localEnv, "DATABASE_URL");
-  if (!runtimeValue) {
-    throw new Error(
-      "Falta DATABASE_URL en .env.local; ejecuta `pnpm local:env`.",
-    );
-  }
-  const runtime = requireLoopbackUrl(runtimeValue, "DATABASE_URL");
+  const runtime = requireLoopbackUrl(env.DATABASE_URL, "DATABASE_URL");
   if (
     !["postgres:", "postgresql:"].includes(runtime.protocol) ||
     runtime.hostname !== admin.hostname ||
     runtime.port !== admin.port ||
     decodeURIComponent(runtime.username) !== "buqfit_runtime" ||
-    runtime.pathname.replace(/^\//, "") !== "postgres"
+    runtime.pathname.replace(/^\//, "") !== "buqfit"
   ) {
     throw new Error(
-      "DATABASE_URL debe usar el rol buqfit_runtime de la instancia local.",
+      "DATABASE_URL debe usar el rol buqfit_runtime de PostgreSQL local.",
     );
   }
 
@@ -92,16 +67,14 @@ async function applySchema() {
   await migrationClient.connect();
   try {
     currentStep = "aplicar las migraciones versionadas";
-    const migrationFiles = (await readdir("supabase/migrations"))
-      .filter((name) => name.endsWith(".sql"))
-      .sort();
-    for (const name of migrationFiles) {
-      await migrationClient.query(
-        await readFile(`supabase/migrations/${name}`, "utf8"),
-      );
-    }
+    await applyMigrations(migrationClient);
+    const { rows } = await migrationClient.query(
+      "SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L', $1::text, $2::text) AS command",
+      ["buqfit_runtime", env.BUQFIT_RUNTIME_PASSWORD],
+    );
+    await migrationClient.query(rows[0].command);
     currentStep = "aplicar las semillas versionadas";
-    await migrationClient.query(await readFile("supabase/seed.sql", "utf8"));
+    await migrationClient.query(await readFile("db/seed.sql", "utf8"));
     await migrationClient.query(
       `GRANT CONNECT ON DATABASE ${quotedDatabaseName} TO buqfit_runtime`,
     );

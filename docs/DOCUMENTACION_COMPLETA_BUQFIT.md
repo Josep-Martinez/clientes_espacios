@@ -5,11 +5,11 @@
 
 ## 1. Producto y arquitectura
 
-BuqFit conecta clientes que buscan sesiones o clases de bienestar con profesionales y gestores de salas o gimnasios. La versión local conserva React, Vite y TypeScript, y añade una API Fastify y PostgreSQL levantado mediante Supabase CLI y Docker.
+BuqFit conecta clientes que buscan sesiones o clases de bienestar con profesionales y gestores de salas o gimnasios. La versión local conserva React, Vite y TypeScript, y usa una API Fastify propia y PostgreSQL 17 en Docker Compose.
 
 El navegador se comunica únicamente con `/api`. Fastify resuelve la sesión, permisos por objeto, disponibilidad, precios, retenciones, reservas, pagos simulados, preferencias, métricas y solicitudes de información. PostgreSQL conserva las reservas y el historial de pago al reiniciar la aplicación. No se usa `localStorage` para el estado de negocio.
 
-Supabase Auth está habilitado solo en la pila local para validar registro, login y logout con un usuario temporal. No está conectado a las sesiones ni a los actores de la aplicación: BuqFit conserva el selector de perfiles semilla con sesión Fastify. No se usa `@supabase/supabase-js` porque el navegador no llama a Supabase; las identidades futuras se enlazarán a actores mediante la tabla prevista. No se enlaza ni se modifica ningún proyecto de Supabase Cloud.
+El acceso actual usa perfiles y sesiones de demostración en Fastify. Todavía no hay registro de clientes ni proveedor de identidad conectado. La decisión sobre autenticación real queda para una fase futura.
 
 ## 2. Perfiles semilla
 
@@ -72,11 +72,11 @@ La ruta de pago de prueba se habilita solo con la configuración local prevista 
 
 ## 5. Datos y seguridad
 
-La migración crea el esquema privado `buqfit`, fuera de los esquemas expuestos por la Data API. Modela actores, roles, identidades futuras, sesiones de desarrollo, profesionales, preferencias, servicios, ubicaciones, espacios, horarios, clases, pedidos, retenciones, reservas, plazas, pagos, listas de espera, solicitudes y auditoría.
+Las migraciones crean el esquema privado `buqfit`. Modela actores, roles, identidades futuras, sesiones de desarrollo, profesionales, preferencias, servicios, ubicaciones, espacios, horarios, clases, pedidos, retenciones, reservas, plazas, pagos, listas de espera, solicitudes y auditoría.
 
-La credencial administrativa se utiliza para las migraciones y la creación del rol de ejecución. La API usa el rol `buqfit_runtime`, cuya conexión real se guarda en `.env.local` ignorado por Git y no se envía al cliente. `.env.example` solo contiene valores de ejemplo. Los servicios de desarrollo se enlazan a `127.0.0.1`. La Data API solo expone `public` y `graphql_public`; el esquema `buqfit` está fuera de esa lista y no concede acceso a `anon` ni `authenticated`. No hay RLS porque el navegador no consulta esas tablas; si cambia ese límite, las políticas RLS serán requisito antes de exponerlas.
+La credencial administrativa se usa solo para migraciones, semillas y copias. Fastify usa el rol limitado `buqfit_runtime`. Ambas conexiones están en `.env.docker.local`, ignorado por Git y no enviado al cliente. PostgreSQL solo se publica en `127.0.0.1`; el acceso al negocio pasa por Fastify, no por una API de base de datos pública.
 
-Además de los permisos por objeto, la API aplica cookies de sesión `HttpOnly` y `SameSite`, CSRF y validación del origen en mutaciones, límites de frecuencia, límites de tamaño, cabeceras de seguridad y errores que no exponen SQL ni secretos. El smoke test `pnpm test:auth:local` usa las claves locales solo en memoria y elimina el usuario que crea; comprueba además que la API pública rechaza el esquema privado.
+Además de los permisos por objeto, la API aplica cookies de sesión `HttpOnly` y `SameSite`, CSRF y validación del origen en mutaciones, límites de frecuencia, límites de tamaño, cabeceras de seguridad y errores que no exponen SQL ni secretos.
 
 Los datos, perfiles, comisiones y pagos son de prueba. No introduzcas datos personales, información sanitaria, credenciales reales de acceso a espacios ni datos financieros.
 
@@ -86,24 +86,21 @@ Desde la raíz del repositorio:
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm local:start
-pnpm exec supabase status
-pnpm exec supabase db reset
-pnpm local:env
+pnpm db:start
 pnpm dev
 ```
 
-`local:start` prepara la red Docker de BuqFit con puertos publicados solo en loopback y arranca Supabase. `db reset` borra y reconstruye la base local de BuqFit con `supabase/migrations/` y `supabase/seed.sql`; no enlaza ni ejecuta cambios contra Cloud. `local:env` crea `.env.local` con la URL de PostgreSQL local y una contraseña aleatoria del rol `buqfit_runtime`.
+`db:start` crea `.env.docker.local` si hace falta, inicia PostgreSQL con Compose, espera la comprobación de salud, aplica migraciones pendientes y carga semillas una vez en una base vacía. La persistencia está en el volumen `buqfit_postgres_data`.
 
-Abre <http://127.0.0.1:5173>. Para detener la aplicación, usa `Ctrl+C`. Para detener Supabase sin borrar los datos y volver a arrancarlo, ejecuta:
+Abre <http://127.0.0.1:5173>. Para detener la aplicación, usa `Ctrl+C`. Para detener PostgreSQL sin borrar los datos y volver a arrancarlo:
 
 ```bash
 pnpm db:stop
-pnpm local:start
+pnpm db:start
 pnpm dev
 ```
 
-Para restablecer solo los datos de desarrollo y volver a cargar las semillas, utiliza `pnpm exec supabase db reset` y después `pnpm local:env`.
+No hay un comando de reset destructivo. Las semillas solo se cargan automáticamente si la base no contiene actores. Las migraciones nuevas se guardan en `db/migrations/` y se aplican con `pnpm db:migrate`. Una copia local se crea con `pnpm db:backup` y queda en `backups/`, una carpeta privada ignorada por Git.
 
 Comprobaciones disponibles:
 
@@ -114,11 +111,11 @@ pnpm test:integration
 pnpm build
 ```
 
-Las pruebas de integración necesitan Supabase local arrancado, migraciones y semillas aplicadas, y `.env.local` generado. Crean una base temporal, no alteran las reservas de desarrollo, y cubren permisos, solicitudes, CSRF, idempotencia de pagos, reservas y concurrencia. `pnpm test:auth:local` valida el flujo local de Auth y que la clave pública no puede consultar `buqfit`.
+Las pruebas de integración necesitan Docker local, migraciones aplicadas y `.env.docker.local`. Crean una base temporal, no alteran las reservas de desarrollo, y cubren permisos, solicitudes, CSRF, idempotencia de pagos, reservas y concurrencia. No se ejecutaron pruebas durante esta actualización.
 
 ## 7. Fuera del alcance de esta fase
 
-Quedan para iteraciones futuras la integración de Supabase Auth con sesiones y actores de BuqFit, identidades verificadas, pagos reales con Stripe, reembolsos y liquidaciones, políticas comerciales definitivas y despliegue público. Staging y producción deberán usar proyectos y secretos separados, migraciones revisadas y sin seeds demo. Antes de operar con personas reales habrá que revisar privacidad, obligaciones legales, fiscalidad, seguridad y recuperación de copias.
+Quedan para iteraciones futuras la elección de un sistema de identidad real, identidades verificadas, pagos reales con Stripe, reembolsos y liquidaciones, políticas comerciales definitivas y despliegue público. Staging y producción deberán tener bases y secretos separados, migraciones revisadas y sin seeds demo. Antes de operar con personas reales habrá que revisar privacidad, obligaciones legales, fiscalidad, seguridad y recuperación de copias.
 
 ---
 

@@ -35,7 +35,7 @@ This is a **production-ready AI coding plugin** providing 72 specialized agents,
 | go-build-resolver | Go build errors | Go build failures |
 | kotlin-reviewer | Kotlin code review | Kotlin/Android/KMP projects |
 | kotlin-build-resolver | Kotlin/Gradle build errors | Kotlin build failures |
-| database-reviewer | PostgreSQL/Supabase specialist | Schema design, query optimization |
+| database-reviewer | PostgreSQL specialist | Schema design, query optimization |
 | python-reviewer | Python code review | Python projects |
 | django-reviewer | Django code review | Django apps, DRF APIs, ORM, migrations |
 | django-build-resolver | Django build, migration, and setup errors | Django startup, dependency, migration, collectstatic failures |
@@ -283,11 +283,11 @@ ECC's canonical Codex section name is `[mcp_servers.context7]`. The launcher pac
 The sync script (`scripts/sync-ecc-to-codex.sh`) uses a Node-based TOML parser to safely merge ECC MCP servers into `~/.codex/config.toml`:
 
 - **Add-only by default** — missing ECC servers are appended; existing servers are never modified or removed.
-- **7 managed servers** — Supabase, Playwright, Context7, Exa, GitHub, Memory, Sequential Thinking.
+- **6 managed servers** — Playwright, Context7, Exa, GitHub, Memory, Sequential Thinking.
 - **Canonical naming** — ECC manages Context7 as `[mcp_servers.context7]`; legacy `[mcp_servers.context7-mcp]` entries are treated as aliases during updates.
 - **Package-manager aware** — uses the project's configured package manager (npm/pnpm/yarn/bun) instead of hardcoding `pnpm`.
 - **Drift warnings** — if an existing server's config differs from the ECC recommendation, the script logs a warning.
-- **`--update-mcp`** — explicitly replaces all ECC-managed servers with the latest recommended config (safely removes subtables like `[mcp_servers.supabase.env]`).
+- **`--update-mcp`** — explicitly replaces all ECC-managed servers with the latest recommended config (safely removes obsolete managed-server subtables).
 - **User config is always preserved** — custom servers, args, env vars, and credentials outside ECC-managed sections are never touched.
 
 ## External Action Boundaries
@@ -353,6 +353,6 @@ Este proyecto implementa la plataforma integral de conexión y reserva para bien
 - **Pagos & Comisiones:** `$connect-recommend`, `$stripe-best-practices`, `$stripe-webhooks`
 - **Autenticación & Roles:** `$better-auth-best-practices`, `$better-auth-security-best-practices`, `$organization-best-practices`
 - **Motor de Reservas & Disponibilidad:** `$marketplace-booking-engine`
-- **Base de Datos & Concurrencia:** `$supabase-postgres-best-practices`, `$postgres-patterns`, `$database-migrations`
+- **Base de Datos & Concurrencia:** `$postgres-patterns`, `$postgres-patterns`, `$database-migrations`
 - **Notificaciones Transaccionales:** `$resend`, `$react-email`
 - **Frontend & Diseño:** `$impeccable`, `$taste-skill`, `$ui-ux-pro-max`, `$design-system`, `$react-patterns`

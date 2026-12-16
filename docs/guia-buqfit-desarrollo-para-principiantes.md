@@ -1,0 +1,298 @@
+# Guía de desarrollo de BuqFit para principiantes
+
+> Estado revisado el 16 de diciembre de 2026. PostgreSQL local está activo y la importación del respaldo se completó. No se ejecutó la batería de pruebas.
+
+## 1. Qué encontré
+
+BuqFit ya tiene web y API propias. La configuración de desarrollo usa PostgreSQL 17 en Docker Compose y mantiene las credenciales separadas del código.
+
+| Parte | Situación actual |
+| --- | --- |
+| Web | React 19, TypeScript y Vite, en `src/`. |
+| API | Fastify 5 y TypeScript, en `server/`. |
+| Acceso a datos | La API usa `pg`; la web nunca se conecta directamente a PostgreSQL. |
+| Base local | PostgreSQL 17 en Docker Compose (`compose.yaml`), accesible solo desde `127.0.0.1:55432`. |
+| Migraciones | SQL versionado en `db/migrations/`; semillas ficticias en `db/seed.sql`. |
+| Scripts | `pnpm db:start`, `db:stop`, `db:migrate`, `db:seed`, `db:backup`, `db:status`; `pnpm dev` prepara la base y arranca API y web. |
+| Móvil | Todavía no hay proyecto nativo, Capacitor o Expo. |
+| CI | `.github/workflows/quality.yml` inicia PostgreSQL en Docker y ejecuta el control de calidad existente. |
+
+La base activa usa el volumen Docker `buqfit_postgres_data`. La importación se comprobó con 12 actores, 32 pedidos, 32 reservas y 0 documentos privados. El respaldo incluye las 37 tablas de BuqFit. El catálogo de requisitos ya se crea con una migración y sus 40 filas coinciden con las del respaldo, así que no se cargó dos veces. Se conservan el volumen antiguo y la copia lógica `backups/buqfit-legacy-postgres.dump`. También se creó una copia de la base nativa en `backups/buqfit-2026-12-16T15-42-25.282Z.dump`. Las copias están protegidas y excluidas de Git. Las tablas de cuentas internas, archivos y secretos del sistema antiguo no tenían datos de usuario.
+
+Durante la importación se conserva también la base parcial `buqfit_partial_import_backup`, creada al corregir un primer intento interrumpido. La aplicación no la usa. No la borres mientras quieras mantener esa copia adicional.
+
+Al comenzar este trabajo estaba en `feature/guia-desarrollo-postgres`, creada desde `staging`, con cambios previos locales en README y en esta guía. `main`, `staging` y el remoto `origin` ya existían. No se han publicado estos cambios ni creado otro repositorio.
+
+El archivo `.env.local` anterior no se usa con PostgreSQL nativo. Sus datos no se imprimen ni se mezclan con las credenciales nuevas, que se generan en `.env.docker.local`.
+
+## 2. Qué significa cada pieza
+
+- **Git** guarda el historial de cambios en el ordenador.
+- **GitHub** guarda una copia remota del repositorio y permite revisar cambios. Git funciona aunque no se publique nada.
+- Una **rama** es una línea de trabajo separada. Permite cambiar código sin alterar inmediatamente la versión estable.
+- Un **commit** es una captura con nombre de los cambios preparados. Es como un punto de guardado del proyecto.
+- Un **pull request (PR)** es una propuesta para revisar y combinar una rama con otra. Crear un PR no combina automáticamente los cambios.
+
+El flujo acordado es:
+
+```text
+main  ← PR desde staging  ← PR desde feature/mi-cambio
+```
+
+- `main`: versión estable.
+- `staging`: cambios integrados y revisados antes de considerarlos estables.
+- `feature/nombre`: una rama temporal por tarea, creada desde `staging`.
+
+Una rama `staging` en GitHub no crea una web de pruebas ni una base de datos separada. Si más adelante se despliega una web de staging, tendrá que usar una configuración y una base distintas de producción, con datos ficticios.
+
+## 3. Cómo se comunican las partes
+
+```text
+Web React (navegador) ── HTTP /api ──> API Fastify ── SQL ──> PostgreSQL
+App iOS/Android       ── HTTP /api ──> API Fastify ── SQL ──> PostgreSQL
+```
+
+La web y las futuras aplicaciones móviles deben llamar a la API. Solo la API conoce `DATABASE_URL` y se conecta a PostgreSQL. Las contraseñas y otras claves privadas nunca se ponen en variables `VITE_*`: Vite las incorpora al JavaScript que recibe el navegador.
+
+Hoy Vite reenvía `/api` a Fastify en el puerto `3001`. En el futuro, las apps instaladas necesitarán una dirección HTTPS pública para encontrar la API; `127.0.0.1` solo funciona dentro del mismo ordenador o dispositivo.
+
+## 4. Web y móvil: recomendación inicial
+
+**Recomendación provisional: conservar React/Vite y evaluar Capacitor primero.** La documentación oficial dice que Capacitor se puede añadir a una aplicación web existente que tenga `package.json`, una carpeta de archivos compilados y un `index.html`; este repositorio ya genera `dist/` y tiene `index.html`. Eso permite compartir gran parte de la interfaz y del código web sin rehacerlo.
+
+Capacitor crea proyectos nativos para iOS y Android y da acceso a funciones del dispositivo mediante complementos. No hace idénticas las tres versiones: navegación, teclado, cámara, permisos, notificaciones, accesibilidad, enlaces, firma y publicación necesitan pruebas y ajustes por plataforma.
+
+Expo/React Native es una alternativa razonable si la prioridad pasa a ser una interfaz principalmente nativa. Pero React Native dibuja componentes nativos en lugar de reutilizar directamente la interfaz DOM de React web. BuqFit podría compartir parte de la lógica TypeScript y el cliente de API, pero habría que rehacer buena parte de las vistas y adaptar estilos e interacciones. No recomiendo asumir ese coste mientras React/Vite sea la interfaz existente.
+
+No se ha instalado Capacitor ni Expo todavía. Antes de empezar hacen falta decisiones de producto sobre navegación móvil, inicio de sesión, notificaciones y funciones del dispositivo. Para compilar iOS localmente se necesita un Mac con las herramientas de Apple; Android usa las herramientas de Android. Expo ofrece compilaciones en la nube opcionales con cuotas gratuitas mensuales y planes de pago, pero no hacen falta para desarrollar la web o empezar localmente.
+
+## 5. Arrancar y parar BuqFit
+
+Abre Docker Desktop y una terminal en la carpeta del proyecto. Comprueba Docker:
+
+```bash
+docker info
+```
+
+En la primera instalación, instala dependencias y arranca BuqFit:
+
+```bash
+pnpm install
+pnpm db:start
+pnpm dev
+```
+
+`pnpm db:start` genera una configuración local ignorada por Git si todavía no existe, inicia PostgreSQL y espera a que pase la comprobación de salud. Después aplica las migraciones pendientes y carga los datos ficticios solo si la base está vacía. `pnpm dev` vuelve a comprobar la base, actualiza fechas de demostración y arranca API y web. Abre <http://127.0.0.1:5173>; la API está en <http://127.0.0.1:3001>.
+
+Para el uso diario basta con:
+
+```bash
+pnpm dev
+```
+
+Pulsa `Ctrl+C` para parar la aplicación. PostgreSQL puede quedar encendido. Para detenerlo conservando sus datos:
+
+```bash
+pnpm db:stop
+```
+
+No borres el volumen para detener la base. Al volver, ejecuta `pnpm dev`.
+
+### Comandos disponibles
+
+| Comando | Efecto |
+| --- | --- |
+| `pnpm db:start` | Arranca el servicio PostgreSQL, espera que esté saludable, aplica migraciones pendientes y siembra solo una base vacía. |
+| `pnpm db:status` | Muestra estado del servicio. |
+| `pnpm db:stop` | Detiene el contenedor y conserva el volumen. |
+| `pnpm db:migrate` | Aplica solo migraciones aún no registradas. |
+| `pnpm db:seed` | Carga datos ficticios una vez si la base no tiene actores. |
+| `pnpm db:backup` | Guarda una copia privada en `backups/`. |
+| `pnpm local:calendar:refresh` | Actualiza fechas de reservas ficticias que quedaron en el pasado. |
+| `pnpm test:integration` | Ejecuta las pruebas de integración existentes en una base temporal. No se ha ejecutado durante este cambio. |
+
+No existe `db:reset` porque puede borrar datos. Tampoco uses `docker compose down -v`, `docker volume rm` ni borres la carpeta `backups/` sin comprobar qué contiene.
+
+### Docker y dónde viven los datos
+
+`compose.yaml` configura PostgreSQL 17, una comprobación de salud con `pg_isready` y el volumen `buqfit_postgres_data`. Solo publica el puerto en loopback (`127.0.0.1`), no en Internet. El contenedor se puede parar o actualizar; el volumen conserva las tablas y filas.
+
+Consulta el estado sin abrir ni mostrar datos: `docker ps -a` lista contenedores y `docker volume ls` lista volúmenes. El volumen Docker anterior se mantiene intacto como respaldo, junto con la copia lógica privada. La nueva base usa otro volumen.
+
+## 6. Variables privadas
+
+Al arrancar por primera vez, el script genera `.env.docker.local` con contraseñas aleatorias para administración y para la API. El archivo está ignorado por Git y protegido con permisos del propietario. No lo compartas, no lo subas a GitHub y no pongas sus valores en variables `VITE_*`: esas variables se publican en el JavaScript que recibe el navegador.
+
+`.env.example` documenta los nombres de las variables con marcadores sin valor real. El programa de servidor lee `.env.docker.local`; no tienes que copiar ni editar manualmente las contraseñas. Si pierdes el archivo, no crees uno nuevo encima: la contraseña nueva no coincidiría con la base existente.
+
+`DATABASE_ADMIN_URL` es para migraciones, semillas y copias. Fastify usa la cuenta `buqfit_runtime`, con permisos limitados, mediante `DATABASE_URL`. Ni web ni móvil reciben ninguna de estas URLs.
+
+## 7. Migraciones y conservación de datos
+
+Una migración es un archivo SQL pequeño que cambia tablas. Las migraciones nuevas van en `db/migrations/` y se aplican con `pnpm db:migrate`. El sistema registra el nombre y la huella SHA-256 de cada archivo en `public.buqfit_schema_migrations`. Si una migración aplicada cambia, el comando se detiene: añade otro archivo en lugar de editarla. Actualiza los tipos TypeScript cuando cambie el esquema.
+
+La base anterior ya se respaldó antes de detener sus contenedores. El archivo privado `backups/buqfit-legacy-postgres.dump` es una copia PostgreSQL verificable y sus datos ya están importados en la base activa. Si en el futuro preparas una instalación vacía desde esa copia, ejecuta el importador antes de `pnpm db:start`, porque el arranque normal carga datos ficticios en una base vacía:
+
+```bash
+pnpm db:import-legacy backups/buqfit-legacy-postgres.dump
+```
+
+El importador valida la copia, aplica el esquema nuevo y cancela si encuentra datos de BuqFit en el destino. Restaura los datos del esquema de negocio en una sola transacción para evitar una importación parcial. No borra ni reutiliza el volumen antiguo. Conserva el archivo de copia hasta que hayas confirmado que la app arranca y puedas crear otra copia con `pnpm db:backup`.
+
+No se importan componentes internos sin datos de usuario. El inventario encontró cero usuarios en el esquema de cuentas, cero secretos en el almacén local y no encontró tablas de objetos almacenados; los datos de BuqFit viven en `buqfit`. La copia completa sigue guardada por si hay que revisar otros componentes.
+
+Una copia cotidiana se crea con `pnpm db:backup`. Los archivos en `backups/` pueden contener datos personales y nunca deben añadirse a GitHub. Para una restauración manual, consulta antes; no se debe restaurar encima de una base con datos que se quieran conservar.
+
+## 8. Ejemplo completo del flujo Git
+
+Antes de empezar, comprueba dónde estás y si tienes cambios sin guardar:
+
+```bash
+git status --short --branch
+```
+
+Para empezar una tarea nueva desde la rama de integración:
+
+```bash
+git switch staging
+git pull --ff-only origin staging
+git switch -c feature/mi-cambio
+```
+
+Haz un cambio pequeño. Después:
+
+```bash
+git status --short
+git add ruta/al/archivo
+git commit -m "docs: explica el arranque local"
+git push -u origin feature/mi-cambio
+```
+
+En GitHub abre un pull request y selecciona:
+
+- **base:** `staging` (donde quieres incorporar el cambio).
+- **compare/head:** `feature/mi-cambio` (la rama que trae el cambio).
+
+Espera a que se revise el PR y a que pasen las comprobaciones; luego se combina en `staging`. Cuando una versión integrada esté lista para considerarse estable, abre otro PR con **base** `main` y **compare/head** `staging`.
+
+No cambies de rama si `git status` muestra cambios que no entiendes. Guarda el trabajo en un commit o pide ayuda; no uses `git reset --hard` ni borres archivos para “limpiar” el estado.
+
+## 9. Si algo falla
+
+- Docker no responde: abre Docker Desktop y ejecuta `docker info`.
+- PostgreSQL no está activo: `pnpm db:status`; si hace falta, `pnpm db:start`.
+- La API no conecta: comprueba que `.env.docker.local` existe, que no se ha compartido ni editado y que Docker muestra PostgreSQL saludable. No copies credenciales al chat.
+- Faltan tablas: ejecuta `pnpm db:migrate`; no hagas reset.
+- El puerto `55432` está ocupado: detén solo el servicio que lo usa o configura otro puerto con cuidado. No borres volúmenes.
+- Una migración falla: para y conserva el mensaje de error sin credenciales. No edites migraciones aplicadas ni intentes arreglarlas borrando datos.
+- Git muestra archivos desconocidos: ejecuta `git status --short --branch`; no uses `git clean` para borrarlos.
+
+Evita `docker compose down -v`, `docker volume rm`, `git reset --hard` y `git clean -fd`. Estos comandos pueden borrar datos o trabajo local. `pnpm db:stop` es el comando normal para apagar PostgreSQL y conserva el volumen.
+
+## 10. Costes: qué puede ser gratis y cuándo revisar
+
+| Elemento | Para empezar | Cuándo podría costar |
+| --- | --- | --- |
+| React, Vite, TypeScript, Fastify, PostgreSQL, pnpm y migraciones SQL del proyecto | Software local sin cuota de servicio, usando PostgreSQL de Docker Compose. | No hay coste por usarlo localmente; sí hardware, electricidad e internet propios. |
+| Docker Desktop | La página oficial ofrece uso gratuito para uso personal y ciertos equipos pequeños, educación y proyectos no comerciales. | Organizaciones fuera de los criterios gratuitos deben revisar la licencia comercial vigente. |
+| Git/GitHub | Git es gratuito; GitHub Free permite repositorios y colaboración. | Para GitHub Free, la documentación actual indica US$12 de uso de cómputo incluido al mes y 500 MB para artefactos de Actions; no equivale a un número fijo de minutos porque depende del runner. Los runners estándar son gratis en repositorios públicos. El uso privado que supere la cuota puede cobrarse si se configura facturación; sin método de pago válido, GitHub bloquea el uso excedente. No he confirmado si el alta gratuita requiere tarjeta. |
+| Capacitor | El runtime y los proyectos nativos se desarrollan localmente; no requiere contratar un servicio cloud. | Publicar requiere las cuentas de las tiendas; complementos o servicios de terceros pueden tener sus propios precios. |
+| Expo (alternativa móvil) | SDK/CLI abiertos y Expo Services Free tienen cuotas mensuales; la página actual muestra hasta 15 compilaciones Android y 15 iOS, y 60 minutos de CI/CD. En el plan Free, al agotar la cuota no se cobra automáticamente: hay que esperar al reinicio mensual o pasar a un plan de pago. | El plan Starter figura a $19/mes más uso adicional. No se necesita Expo para la web actual. No he confirmado si el alta Free exige tarjeta; queda pendiente y no se recomienda crear cuenta por ahora. |
+| Publicar en App Store | Cuenta gratuita de Apple permite probar apps en dispositivos propios con Xcode. | Publicar y usar TestFlight requiere Apple Developer Program: US$99 al año, sujeto a impuestos/región y posibles exenciones. |
+| Publicar en Google Play | El desarrollo y las pruebas locales no tienen cuota de tienda. | La cuenta Play Console requiere US$25 una sola vez; también hay verificaciones de identidad/dispositivo según el tipo de cuenta. |
+| Neon Free para una base de demo | 0 USD al mes, no caduca y no exige tarjeta. Incluye 100 horas de cómputo, 1 GB de base y 5 GB de transferencia por proyecto. | Al agotar cómputo o transferencia se pausa el proyecto. El límite de almacenamiento bloquea escrituras que aumenten los datos. No hay copias programadas en Free. Los planes pagados cobran por uso. |
+| Railway Free para una API de demo | 0 USD al mes, no exige tarjeta y concede 5 USD de uso por ciclo. Los servicios pueden dormir y hay límites de memoria y CPU. | Cuando se agota el uso, los servicios se detienen hasta el próximo ciclo. Hobby cuesta 5 USD al mes e incluye 5 USD de uso. El exceso se cobra aparte. |
+| Archivos, correo, mapas, dominio y observabilidad | No se contratan durante el desarrollo local. | Sus precios dependen del proveedor y del uso. Un dominio suele renovarse con pago. Revisar coste, tarjeta requerida y límites antes de activar cada servicio. |
+
+No actives servicios, pagos, cuentas ni despliegues como parte de esta fase. Para evitar facturas accidentales en GitHub, consulta uso y presupuesto antes de habilitar runners grandes, artefactos voluminosos o servicios con exceso de uso. Para Expo, el plan gratuito detiene builds al alcanzar la cuota y no genera cargos por exceso.
+
+## 11. Qué falta para continuar
+
+1. Abrir la web y revisar manualmente los flujos principales de demostración.
+2. Ejecutar las comprobaciones automatizadas existentes y confirmar que los checks de CI funcionan. El prompt [Revisión integral de BuqFit](prompts/revision-integral-buqfit.md) contiene el plan copiable para esa revisión.
+3. Después de revisar manualmente API y web, crear otra copia con `pnpm db:backup`. Ya se creó una copia de la base nativa al finalizar esta migración.
+4. Decidir el sistema de cuentas real. Los perfiles actuales son de demostración y no equivalen a registro e inicio de sesión de clientes.
+5. Evaluar Capacitor cuando se definan los requisitos móviles.
+6. Antes de desplegar Fastify, adaptar la configuración del servidor para aceptar el puerto `PORT` de la plataforma y escuchar en `0.0.0.0` en producción. Hoy la API está limitada intencionalmente a loopback. También habrá que configurar los orígenes web públicos y los secretos de producción.
+7. Elegir alojamiento, archivos, copias, correo y dominio cuando haga falta un entorno público. Comparar precios y límites oficiales antes de habilitar facturación.
+
+La importación y el arranque de PostgreSQL sí se comprobaron. No se ejecutaron pruebas unitarias, de integración, compilación ni recorridos de interfaz durante esta actualización.
+
+## 12. Dónde alojaría BuqFit cuando necesitemos compartirlo
+
+### La decisión de ahora
+
+El desarrollo sigue siendo local y gratuito. PostgreSQL corre en Docker y Fastify en el ordenador. No se crean cuentas ni despliegues públicos durante esta tarea.
+
+La opción futura que mejor encaja con lo que ya decidimos es **Neon para PostgreSQL y Railway para alojar nuestra API Fastify**. Neon sería el proveedor de base de datos. Railway ejecutaría el backend que ya es nuestro. La web y las aplicaciones móviles hablarían con Fastify, y solo Fastify tendría la conexión a Neon.
+
+```text
+Ahora
+Web → API Fastify local → PostgreSQL en Docker
+
+Más adelante, para una demo compartida
+Web y móvil → API Fastify en Railway → PostgreSQL en Neon
+```
+
+La aplicación usa el cliente estándar `pg`, que podrá conectarse a Neon con una variable privada del servidor. Antes de desplegar habrá que adaptar Fastify para escuchar en el puerto asignado por la plataforma y en `0.0.0.0`. Ahora la API solo admite loopback por seguridad y desarrollo local. La API pública de BuqFit puede conservar su contrato.
+
+### Neon para PostgreSQL
+
+La documentación oficial consultada el 16 de diciembre de 2026 describe Free como un plan continuo de 0 USD al mes, sin fecha de caducidad y sin tarjeta para empezar. Incluye 100 horas de cómputo por proyecto cada mes, hasta 1 GB de PostgreSQL por proyecto y 20 GB sumando la cuenta, además de 5 GB de transferencia pública por proyecto. El cómputo se pausa después de cinco minutos sin actividad. [Precios de Neon](https://neon.com/pricing) y [límites de sus planes](https://neon.com/docs/introduction/plans)
+
+Al llegar a las horas de cómputo o al límite de transferencia, Neon pausa ese proyecto hasta el siguiente ciclo o hasta que se cambie de plan. Al llegar al límite de almacenamiento, deja de aceptar escrituras que aumenten el tamaño. Los límites no borran los datos. En Free hay una copia manual y hasta seis horas de historial de recuperación, con máximo de 1 GB de cambios. Las copias automáticas programadas no están disponibles en Free. Por eso usaríamos Free solo para una demo con datos ficticios y conservaríamos copias externas.
+
+Los planes de pago facturan por uso. Launch publica 0,106 USD por CU-hora, 0,35 USD por GB-mes y 500 GB de transferencia incluidos por proyecto. Después, la transferencia cuesta 0,09 USD por GB. Los avisos de gasto están disponibles en planes de pago, pero son notificaciones y no un límite automático de factura. [Tarifas y alertas de gasto](https://neon.com/docs/introduction/plans)
+
+Neon ofrece una región en Frankfurt, dentro de la UE. La región del proyecto no se puede cambiar después de crearlo, así que hay que elegirla con cuidado. Neon declara adherencia al GDPR y ofrece un acuerdo de tratamiento. Esto no sustituye revisar las transferencias, los subencargados y las obligaciones aplicables antes de guardar datos reales. [FAQ de Neon sobre región y GDPR](https://neon.com/faqs)
+
+### Railway para el backend
+
+El plan Free de Railway cuesta 0 USD mensuales, no requiere tarjeta y da 5 USD de uso cada ciclo. Permite hasta tres servicios, con un máximo de 1 vCPU y 0,5 GB de RAM por servicio. Los servicios pueden dormir después de 5 a 10 minutos sin actividad saliente. Al gastarse el crédito, se detienen hasta el próximo ciclo o hasta actualizar el plan. Esto evita cargos por exceso mientras la cuenta siga en Free, pero puede dejar la demo temporalmente fuera de servicio. [Plan Free de Railway](https://docs.railway.com/pricing/free-plan) y [preguntas de facturación](https://docs.railway.com/pricing/faqs)
+
+El plan Free es continuo. La prueba inicial de Railway ofrece un crédito de 5 USD durante 30 días y es temporal. No basaremos la arquitectura en esa prueba. Si luego se necesita que el backend esté siempre encendido, Hobby cuesta 5 USD al mes e incluye 5 USD de uso. El consumo que exceda ese importe se cobra aparte y la suscripción de pago requiere una tarjeta. [Precios de Railway](https://docs.railway.com/pricing)
+
+En Railway Free no se puede escoger la región y Railway la asigna automáticamente. Los planes que permiten elegir región incluyen Ámsterdam. Neon ofrece Frankfurt, así que no están en la misma ciudad. Antes de desplegar hay que comprobar las opciones del plan y medir la latencia entre API y base. Los volúmenes de Railway siguen la región del servicio al que se conectan. [Plan Free de Railway](https://docs.railway.com/pricing/free-plan) y [regiones de Railway](https://docs.railway.com/deployments/regions)
+
+### Cuándo podrían aparecer costes
+
+El coste no depende solo del número de filas. También cuentan el cómputo, el almacenamiento, el tráfico de red, las copias, el tiempo que los servicios permanecen encendidos y el nivel de disponibilidad.
+
+Una demo pequeña con datos inventados puede caber en los planes gratuitos actuales. Neon Free tiene límites de uso que suspenden el cómputo o bloquean escrituras al alcanzarse. Railway Free puede dormir y se detiene si consume su cuota. Es un inicio sin factura automática, pero no ofrece disponibilidad adecuada para reservas reales.
+
+Cuando haya clientes reales, el siguiente paso sería estimar uso y decidir presupuesto para disponibilidad y copias verificadas. Neon Launch cobra según consumo y ofrece avisos de gasto. Railway Hobby mantiene servicios encendidos con un mínimo mensual de 5 USD y puede cobrar el exceso. Las copias programadas, la restauración y la alta disponibilidad deben activarse y presupuestarse por separado según el plan. Railway explica que sus bases PostgreSQL son de un solo nodo hasta que se habilita alta disponibilidad y que las copias programadas se deben configurar en planes que no las activen por defecto. [Bases de datos y alta disponibilidad en Railway](https://docs.railway.com/databases) y [copias de volúmenes](https://docs.railway.com/volumes/backups)
+
+El comando `pnpm db:backup` de este repositorio hace una copia de la base Docker local. No sirve todavía para crear una copia de Neon. Si elegimos Neon en el futuro, antes hay que preparar y probar una forma separada de exportar y restaurar esos datos.
+
+### Separación de desarrollo, staging y producción
+
+Una rama Git `staging` no crea una base o una web de pruebas. Si desplegamos staging, tendrá su propia API y su propia base Neon vacía con datos ficticios. Producción tendrá otra conexión y credenciales diferentes. Nunca se conectará staging a los datos reales.
+
+Instagram y Airbnb muestran que PostgreSQL puede crecer mediante particiones, réplicas y sistemas operados por equipos especializados. Sus artículos describen infraestructuras de gran escala, no una plantilla que BuqFit tenga que copiar desde el primer día. Mantendremos una aplicación Fastify modular y una base PostgreSQL. Revisaremos particiones, réplicas u otros componentes cuando las mediciones lo justifiquen. [Instagram sobre PostgreSQL](https://medium.com/instagram-engineering/handling-growth-with-postgres-5-tips-from-instagram-d5d7e7ffdfcb) y [Airbnb sobre disponibilidad de bases](https://airbnb.tech/infrastructure/achieving-high-availability-with-distributed-database-on-kubernetes-at-airbnb/)
+
+No se ha creado ninguna cuenta de Neon o Railway, añadido método de pago, ni desplegado BuqFit.
+
+## Fuentes oficiales consultadas
+
+- [Capacitor: añadirlo a una app web existente](https://capacitorjs.com/docs/getting-started)
+- [Expo: precios y límites actuales](https://expo.dev/pricing)
+- [Expo: cuotas gratuitas y cargos por exceso](https://docs.expo.dev/billing/faq/)
+- [Apple Developer Program: membresía y pruebas gratuitas](https://developer.apple.com/programs/)
+- [Google Play Console: alta, tarifa de registro e identificación](https://support.google.com/googleplay/android-developer/answer/6112435?hl=en)
+- [Docker Compose: esperar a que PostgreSQL esté saludable](https://docs.docker.com/compose/how-tos/startup-order/)
+- [Docker Compose: volúmenes persistentes](https://docs.docker.com/reference/compose-file/volumes/)
+- [Instagram Engineering: PostgreSQL y fragmentación de datos (2012)](https://medium.com/instagram-engineering/sharding-ids-at-instagram-1cf5a71e5a5c)
+- [Instagram Engineering: PostgreSQL al crecer](https://medium.com/instagram-engineering/handling-growth-with-postgres-5-tips-from-instagram-d5d7e7ffdfcb)
+- [Airbnb: alta disponibilidad con bases distribuidas en Kubernetes (2025)](https://airbnb.tech/infrastructure/achieving-high-availability-with-distributed-database-on-kubernetes-at-airbnb/)
+- [Neon: precios actuales](https://neon.com/pricing)
+- [Neon: planes, cuotas y facturación](https://neon.com/docs/introduction/plans)
+- [Neon: regiones y FAQ sobre Frankfurt y GDPR](https://neon.com/faqs)
+- [Railway: plan Free y créditos](https://docs.railway.com/pricing/free-plan)
+- [Railway: precios y uso que supera créditos](https://docs.railway.com/pricing)
+- [Railway: preguntas sobre facturación y tarjeta](https://docs.railway.com/pricing/faqs)
+- [Railway: PostgreSQL, acceso privado y alta disponibilidad](https://docs.railway.com/databases/postgresql)
+- [Railway: copias de volúmenes y programación](https://docs.railway.com/volumes/backups)
+- [Railway: regiones de despliegue](https://docs.railway.com/deployments/regions)
+- [GitHub: uso incluido por plan](https://docs.github.com/en/billing/reference/product-usage-included)
+- [GitHub Actions: cuotas y facturación](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+- [Docker Desktop: planes y licencias](https://www.docker.com/pricing/)

@@ -1,8 +1,8 @@
 import pg from "pg";
 import {
-  readLocalSupabaseStatus,
+  readLocalDatabaseEnv,
   requireLoopbackUrl,
-} from "./lib/localSupabaseStatus.mjs";
+} from "./lib/localDatabase.mjs";
 import {
   getMovableDemoBookingOccurrenceIds,
   getMovableDemoClassSessionIds,
@@ -21,21 +21,17 @@ const OCCURRENCE_IDS = Array.from(
 );
 const TEMPORARY_SHIFT_DAYS = 100_000;
 
-// Calendar fixture rows live in supabase/seed.sql; this script only moves their dates forward.
-function getLocalAdminUrl() {
-  const status = readLocalSupabaseStatus();
-  const rawUrl = status.DB_URL ?? status.DATABASE_URL;
-  if (!rawUrl)
-    throw new Error("Supabase CLI no devolvió la URL de PostgreSQL local.");
-
-  const databaseUrl = requireLoopbackUrl(rawUrl, "Local database URL");
+// Calendar fixture rows live in db/seed.sql; this script only moves their dates forward.
+async function getLocalAdminUrl() {
+  const env = await readLocalDatabaseEnv();
+  const databaseUrl = requireLoopbackUrl(env.DATABASE_ADMIN_URL, "Local database URL");
   if (
     !["postgres:", "postgresql:"].includes(databaseUrl.protocol) ||
-    databaseUrl.pathname.replace(/^\//, "") !== "postgres" ||
+    databaseUrl.pathname.replace(/^\//, "") !== "buqfit" ||
     decodeURIComponent(databaseUrl.username) !== "postgres"
   ) {
     throw new Error(
-      "El refresco requiere la conexión administrativa de Supabase local.",
+      "El refresco requiere la conexión administrativa de PostgreSQL local.",
     );
   }
   return databaseUrl.toString();
@@ -333,7 +329,7 @@ async function main() {
   }
 
   const client = new Client({
-    connectionString: getLocalAdminUrl(),
+    connectionString: await getLocalAdminUrl(),
     application_name: "buqfit-local-calendar-seed",
     connectionTimeoutMillis: 5_000,
   });
@@ -401,15 +397,15 @@ try {
 } catch (error) {
   const code = error?.code;
   let detail =
-    "Revisa Supabase local y vuelve a ejecutar `pnpm local:calendar:refresh`.";
+    "Revisa PostgreSQL local y vuelve a ejecutar `pnpm local:calendar:refresh`.";
   if (["ECONNREFUSED", "ETIMEDOUT", "ECONNRESET", "57P03"].includes(code)) {
     detail = "PostgreSQL local no acepta conexiones. Ejecuta `pnpm db:start`.";
   } else if (["3F000", "42P01", "42703", "42883"].includes(code)) {
     detail =
-      "Faltan objetos del esquema local. Ejecuta `pnpm exec supabase migration up`.";
+      "Faltan objetos del esquema local. Ejecuta `pnpm db:migrate`.";
   } else if (code === "28P01") {
     detail =
-      "PostgreSQL rechazó la credencial administrativa anunciada por Supabase CLI.";
+      "PostgreSQL rechazó la credencial administrativa local.";
   } else if (typeof code === "string" && /^[0-9A-Z]{5,20}$/.test(code)) {
     detail = `PostgreSQL o Node devolvió el código ${code}.`;
   } else if (error?.constructor === Error) {

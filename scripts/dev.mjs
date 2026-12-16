@@ -1,24 +1,19 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
 
 const pnpmCommand = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 
-if (!existsSync(".env.local")) {
-  process.stdout.write("Configurando credenciales locales de BuqFit…\n");
-  const setup = spawnSync(pnpmCommand, ["local:env"], {
-    cwd: process.cwd(),
-    env: process.env,
-    shell: process.platform === "win32",
-    stdio: "inherit",
-  });
-  if (setup.status !== 0) {
-    if (setup.error) {
-      process.stderr.write(
-        `No se pudo ejecutar local:env. ${setup.error.message}\n`,
-      );
-    }
-    process.exit(setup.status ?? 1);
+process.stdout.write("Preparando PostgreSQL local con Docker…\n");
+const database = spawnSync(pnpmCommand, ["run", "db:start"], {
+  cwd: process.cwd(),
+  env: process.env,
+  shell: process.platform === "win32",
+  stdio: "inherit",
+});
+if (database.status !== 0) {
+  if (database.error) {
+    process.stderr.write(`No se pudo iniciar PostgreSQL. ${database.error.message}\n`);
   }
+  process.exit(database.status ?? 1);
 }
 
 process.stdout.write("Actualizando reservas demo del calendario local…\n");
