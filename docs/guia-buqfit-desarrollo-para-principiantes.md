@@ -68,7 +68,7 @@ No se ha instalado Capacitor ni Expo todavía. Antes de empezar hacen falta deci
 
 ## 5. Arrancar y parar BuqFit
 
-Abre una terminal en la carpeta del proyecto. En macOS, `pnpm dev` abre Docker Desktop si está cerrado y espera a que PostgreSQL pueda arrancar. Docker Desktop debe estar instalado. Si el primer inicio necesita que aceptes una ventana o completes su configuración, hazlo y vuelve a ejecutar el comando.
+Abre Docker Desktop y espera a que indique que el motor está en marcha. Luego abre una terminal en la carpeta del proyecto. Si Docker está cerrado o todavía iniciándose, `pnpm dev` mostrará un aviso y no arrancará la web sin su base de datos.
 
 En la primera instalación, instala dependencias y arranca BuqFit:
 
@@ -77,7 +77,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` prepara PostgreSQL local, abre Docker Desktop en macOS cuando el motor está detenido, espera a que esté listo, aplica las migraciones pendientes y carga los datos ficticios solo si la base está vacía. Después actualiza las fechas de demostración y arranca la API y la web. Abre <http://127.0.0.1:5173>; la API está en <http://127.0.0.1:3001>.
+`pnpm dev` inicia PostgreSQL local, aplica las migraciones pendientes y carga los datos ficticios solo si la base está vacía. Después actualiza las fechas de demostración y arranca la API y la web. Así, con Docker Desktop ya abierto, necesitas un solo comando para levantar la base y BuqFit. Abre <http://127.0.0.1:5173>; la API está en <http://127.0.0.1:3001>.
 
 Para el uso diario basta con:
 
@@ -91,13 +91,13 @@ Pulsa `Ctrl+C` para parar la aplicación. PostgreSQL puede quedar encendido. Par
 pnpm db:stop
 ```
 
-No borres el volumen para detener la base. Al volver, ejecuta `pnpm dev`. Si solo ejecutas `pnpm dev:web`, arrancas únicamente Vite y no PostgreSQL ni la API. Para usar BuqFit normalmente, ejecuta `pnpm dev`.
+No borres el volumen para detener la base. Al volver, abre Docker Desktop y ejecuta `pnpm dev`. Si solo ejecutas `pnpm dev:web`, arrancas únicamente Vite y no PostgreSQL ni la API. Para usar BuqFit normalmente, ejecuta `pnpm dev`.
 
 ### Comandos disponibles
 
 | Comando | Efecto |
 | --- | --- |
-| `pnpm db:start` | En macOS abre Docker Desktop si hace falta, inicia PostgreSQL, espera que esté saludable, aplica migraciones y siembra solo una base vacía. |
+| `pnpm db:start` | Inicia PostgreSQL, espera que esté saludable, aplica migraciones y siembra solo una base vacía. Requiere Docker Desktop en marcha. |
 | `pnpm db:status` | Muestra estado del servicio. |
 | `pnpm db:stop` | Detiene el contenedor y conserva el volumen. |
 | `pnpm db:migrate` | Aplica solo migraciones aún no registradas. |

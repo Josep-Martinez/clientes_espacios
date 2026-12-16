@@ -23,30 +23,10 @@ function isDockerReady() {
   return !result.error && result.status === 0;
 }
 
-async function ensureDockerReady() {
+function ensureDockerReady() {
   if (isDockerReady()) return;
-  if (process.platform !== "darwin") {
-    throw new Error(
-      "Docker no está listo. Inicia Docker Desktop o el servicio Docker y vuelve a ejecutar el comando.",
-    );
-  }
-
-  process.stdout.write("Docker no está en marcha. Abriendo Docker Desktop…\n");
-  const launch = spawnSync("open", ["-a", "Docker"], { stdio: "ignore" });
-  if (launch.error || launch.status !== 0) {
-    throw new Error(
-      "No se pudo abrir Docker Desktop. Comprueba que está instalado y ábrelo manualmente.",
-    );
-  }
-
-  process.stdout.write("Esperando a que Docker esté listo…\n");
-  const deadline = Date.now() + 120_000;
-  while (Date.now() < deadline) {
-    await new Promise((resolvePromise) => setTimeout(resolvePromise, 2_000));
-    if (isDockerReady()) return;
-  }
   throw new Error(
-    "Docker Desktop se abrió, pero el motor no estuvo listo en 2 minutos. Comprueba Docker Desktop y vuelve a intentarlo.",
+    "Docker no está listo. Abre Docker Desktop, espera a que el motor indique que está en marcha y vuelve a ejecutar el comando.",
   );
 }
 
@@ -122,7 +102,7 @@ async function seedEmptyDatabase(client) {
 }
 
 async function startDatabase() {
-  await ensureDockerReady();
+  ensureDockerReady();
   await ensureLocalDatabaseEnv();
   const env = await readLocalDatabaseEnv();
   runCompose(["up", "-d", "--wait"]);

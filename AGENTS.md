@@ -171,7 +171,7 @@ Troubleshoot failures: check test isolation → verify mocks → fix implementat
    - Team/project knowledge (architecture decisions, API changes, runbooks) → the project's existing docs structure
    - If the current task already produces the relevant docs or code comments, do not duplicate the same information elsewhere
    - If there is no obvious project doc location, ask before creating a new top-level file
-5. **Commit** — Conventional commits format, comprehensive PR summaries
+5. **Git** — Follow the BuqFit branch and commit workflow below. Keep unrelated and pre-existing changes out of the task.
 
 ## Workflow Surface Policy
 
@@ -181,9 +181,45 @@ Troubleshoot failures: check test isolation → verify mocks → fix implementat
 
 ## Git Workflow
 
-**Commit format:** `<type>: <description>` — Types: feat, fix, refactor, docs, test, chore, perf, ci
+### Ramas permanentes
 
-**PR workflow:** Analyze full commit history → draft comprehensive summary → include test plan → push with `-u` flag.
+- `main` contiene la versión estable.
+- `staging` es la rama permanente de integración. Todo cambio llega primero a `staging`.
+- `staging` es un nombre de rama Git. Por sí sola no crea un entorno web ni una base de datos de pruebas.
+- No crear ramas para promocionar `staging` a `main`.
+
+### Ramas de trabajo
+
+Crea una rama temporal por tarea y parte siempre de la versión actualizada de `staging`. Usa minúsculas y guiones:
+
+| Prefijo | Uso | Ejemplo |
+| --- | --- | --- |
+| `feature/` | Funcionalidad nueva | `feature/12-login-google` |
+| `fix/` | Corrección de un defecto | `fix/27-error-formulario` |
+| `docs/` | Cambios solo de documentación | `docs/31-guia-instalacion` |
+| `chore/` | Configuración, mantenimiento o dependencias | `chore/8-config-ci` |
+
+Formato preferido: `tipo/<número-de-issue>-descripcion-corta`. Usa el número real del issue. No inventes un número si la tarea no tiene issue; en ese caso usa `tipo/descripcion-corta`.
+
+Antes de cambiar de rama, crear una rama o integrar cambios:
+
+1. Ejecuta `git status --short --branch` y revisa la rama actual y todos los cambios locales.
+2. No borres, restaures, sobrescribas, ocultes ni incluyas en un commit cambios preexistentes o ajenos a la tarea.
+3. Si el árbol de trabajo tiene cambios que no puedes separar con seguridad, conserva el estado y pide indicaciones antes de cambiar de rama.
+4. Comprueba que `staging` está actualizado. Cuando haya acceso al remoto y el usuario haya autorizado la operación de red, usa `git pull --ff-only origin staging`; nunca integres actualizaciones mediante un pull con merge implícito.
+5. Crea la rama de trabajo desde `staging`, por ejemplo con `git switch staging` y `git switch -c feature/12-login-google`.
+
+No hagas commits directamente en `main` ni en `staging`. Mantén cada commit centrado en la tarea y usa el formato Conventional Commits `<tipo>: <descripción>` en español o inglés, de forma consistente con el cambio. Tipos habituales: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf` y `ci`. Revisa el diff y ejecuta las comprobaciones pertinentes antes del commit. No incluyas secretos, archivos locales ignorados, copias de seguridad ni cambios ajenos.
+
+### Integración y promoción
+
+1. La rama de trabajo se propone mediante un pull request cuya base es `staging`.
+2. Tras revisión y comprobaciones satisfactorias, integra ese pull request en `staging` con **squash merge**. La rama de trabajo es temporal y se elimina después de confirmar que se integró correctamente.
+3. Cuando el conjunto integrado esté listo para ser estable, abre un pull request con base `main` y origen `staging`.
+4. Integra la promoción de `staging` a `main` con **merge commit**. Conserva ambas ramas permanentes. La promoción no requiere crear ni borrar una rama adicional.
+5. No publiques, hagas push, abras ni combines pull requests sin autorización explícita del usuario. Puedes preparar localmente la rama, los commits y el texto del pull request dentro del alcance autorizado.
+
+Un pull request debe resumir el cambio, explicar las decisiones relevantes, enumerar las comprobaciones ejecutadas y señalar cualquier riesgo o comprobación pendiente. No afirmes que una validación pasó si no se ejecutó.
 
 ## Architecture Patterns
 

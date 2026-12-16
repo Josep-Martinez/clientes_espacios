@@ -13,11 +13,11 @@ BuqFit conecta a clientes con profesionales y espacios para sesiones de bienesta
 
 ## Requisitos
 
-- macOS con Docker Desktop instalado.
+- macOS con Docker Desktop instalado y abierto antes de iniciar BuqFit.
 - Node.js 22 o superior.
 - pnpm 12.15.0.
 
-El comando de desarrollo se ocupa de abrir Docker Desktop en macOS si el motor no está en marcha. Para comprobar Docker manualmente:
+Antes de iniciar BuqFit, abre Docker Desktop y espera a que el motor esté en marcha. Para comprobarlo manualmente:
 
 ```bash
 docker info
@@ -34,7 +34,7 @@ pnpm dev
 
 Abre <http://127.0.0.1:5173>. La API local responde en <http://127.0.0.1:3001>.
 
-`pnpm dev` abre Docker Desktop en macOS si está cerrado, espera a que el motor esté listo y después inicia PostgreSQL, la API y la web. `pnpm db:start` también puede iniciar Docker Desktop por sí solo. El primer arranque crea credenciales aleatorias en `.env.docker.local`, aplica migraciones pendientes y carga los datos de demostración solo si la base está vacía. Las contraseñas quedan fuera del repositorio.
+`pnpm dev` inicia PostgreSQL, la API y la web con un solo comando. Docker Desktop debe estar abierto. Si no está listo, el arranque se detiene y muestra un aviso. El primer arranque crea credenciales aleatorias en `.env.docker.local`, aplica migraciones pendientes y carga los datos de demostración solo si la base está vacía. Las contraseñas quedan fuera del repositorio.
 
 ## Uso diario
 
@@ -42,7 +42,7 @@ Abre <http://127.0.0.1:5173>. La API local responde en <http://127.0.0.1:3001>.
 pnpm dev
 ```
 
-`pnpm dev` abre Docker Desktop en macOS cuando hace falta, inicia PostgreSQL y después arranca la API y la web. Para terminar la aplicación, pulsa `Ctrl+C`. PostgreSQL puede quedarse encendido. Para detenerlo conservando sus datos:
+`pnpm dev` inicia PostgreSQL y después arranca la API y la web. Docker Desktop tiene que estar abierto antes de ejecutarlo. Para terminar la aplicación, pulsa `Ctrl+C`. PostgreSQL puede quedarse encendido. Para detenerlo conservando sus datos:
 
 ```bash
 pnpm db:stop
@@ -54,7 +54,7 @@ La próxima vez usa `pnpm dev`. No hay que reconstruir la base ni volver a carga
 
 | Comando                       | Para qué sirve                                                                                |
 | ----------------------------- | --------------------------------------------------------------------------------------------- |
-| `pnpm db:start`               | En macOS abre Docker Desktop si hace falta, inicia PostgreSQL y aplica migraciones. Carga semillas solo en una base vacía. |
+| `pnpm db:start`               | Inicia PostgreSQL y aplica migraciones. Requiere que Docker Desktop ya esté en marcha. Carga semillas solo en una base vacía. |
 | `pnpm db:status`              | Muestra si PostgreSQL está activo.                                                            |
 | `pnpm db:stop`                | Detiene PostgreSQL sin borrar el volumen.                                                     |
 | `pnpm db:migrate`             | Aplica migraciones SQL que aún no se han aplicado.                                            |
