@@ -15,7 +15,7 @@ BuqFit ya tiene web y API propias. La configuración de desarrollo usa PostgreSQ
 | Migraciones | SQL versionado en `db/migrations/`; semillas ficticias en `db/seed.sql`. |
 | Scripts | `pnpm db:start`, `db:stop`, `db:migrate`, `db:seed`, `db:backup`, `db:status`; `pnpm dev` prepara la base y arranca API y web. |
 | Móvil | Todavía no hay proyecto nativo, Capacitor o Expo. |
-| CI | `.github/workflows/quality.yml` inicia PostgreSQL en Docker y ejecuta el control de calidad existente. |
+| CI | `.github/workflows/quality.yml` valida el destino y el nombre de la rama, comprueba que incluya `staging`, exige descripción y comprobaciones en la PR, inicia PostgreSQL en Docker y ejecuta el control de calidad. |
 
 La base activa usa el volumen Docker `buqfit_postgres_data`. La importación se comprobó con 12 actores, 32 pedidos, 32 reservas y 0 documentos privados. El respaldo incluye las 37 tablas de BuqFit. El catálogo de requisitos ya se crea con una migración y sus 40 filas coinciden con las del respaldo, así que no se cargó dos veces. Se conservan el volumen antiguo y la copia lógica `backups/buqfit-legacy-postgres.dump`. También se creó una copia de la base nativa en `backups/buqfit-2026-12-16T15-42-25.282Z.dump`. Las copias están protegidas y excluidas de Git. Las tablas de cuentas internas, archivos y secretos del sistema antiguo no tenían datos de usuario.
 

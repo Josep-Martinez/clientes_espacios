@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
   push:
-    branches: [main]
+    branches: [main, staging]
 
 permissions:
   contents: read
@@ -14,8 +14,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  branch-policy:
+    name: Validar flujo de ramas
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout completo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Comprobar base, origen y actualidad de la rama
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$BASE_REF" = "main" ]; then
+            if [ "$HEAD_REF" != "staging" ]; then
+              echo "::error title=Destino incorrecto::Solo staging puede abrir un PR hacia main."
+              exit 1
+            fi
+            exit 0
+          fi
+
+          if [ "$BASE_REF" != "staging" ]; then
+            echo "::error title=Destino incorrecto::Los PR solo pueden dirigirse a staging o main."
+            exit 1
+          fi
+
+          if ! [[ "$HEAD_REF" =~ ^(feature|fix|docs|chore)/([0-9]+-)?[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+            echo "::error title=Nombre de rama inválido::Usa feature/, fix/, docs/ o chore/ y una descripción en minúsculas con guiones."
+            exit 1
+          fi
+
+          git fetch --no-tags origin +refs/heads/staging:refs/remotes/origin/staging
+          if ! git merge-base --is-ancestor origin/staging "$HEAD_SHA"; then
+            echo "::error title=Rama desactualizada::Actualiza la rama de trabajo desde staging antes de abrir o actualizar el PR."
+            exit 1
+          fi
+
   pr-description:
-    name: Rellenar descripción del PR
+    name: Validar descripción del PR
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -26,17 +67,34 @@ jobs:
           script: |
             const body = (context.payload.pull_request.body ?? "")
               .replace(/<!--[\s\S]*?(?:-->|$)/g, "");
-            const sections = body.split(/^##\s+/m);
-            const description = sections.find((section, index) =>
-              index > 0 && /^Descripción[ \t]*\r?\n/i.test(section)
+            const sections = body.split(/^##\s+/m).slice(1);
+            const requiredSections = ["Descripción", "Cómo se ha probado"];
+
+            function hasVisibleContent(title) {
+              const section = sections.find((candidate) => {
+                const heading = candidate.split(/\r?\n/, 1)[0].trim();
+                return heading.toLocaleLowerCase("es") === title.toLocaleLowerCase("es");
+              });
+              if (!section) return false;
+
+              const content = section.split(/\r?\n/).slice(1)
+                .filter((line) => !/^\s*#+(?:\s|$)/.test(line))
+                .map((line) => line
+                  .replace(/^\s*[-*+]\s*\[[ xX]\]\s*/, "")
+                  .replace(/^\s*[-*+]\s*/, "")
+                  .trim())
+                .filter(Boolean)
+                .join(" ");
+              return /[\p{L}\p{N}]/u.test(content);
+            }
+
+            const missingSections = requiredSections.filter(
+              (title) => !hasVisibleContent(title),
             );
-            const content = description?.replace(/^[^\n]*\n/, "") ?? "";
-            const text = content.split(/\r?\n/)
-              .filter((line) => !/^\s*#/.test(line))
-              .map((line) => line.replace(/^\s*[-*+]\s*\[[ xX]\]\s*/, ""))
-              .join(" ");
-            if (!/[\p{L}\p{N}]/u.test(text)) {
-              core.setFailed("Rellena la sección «Descripción» del PR con un resumen de los cambios.");
+            if (missingSections.length > 0) {
+              core.setFailed(
+                `Completa estas secciones del PR con contenido real: ${missingSections.join(", ")}. Indica los cambios y propósito, además de las comprobaciones ejecutadas o pendientes.`,
+              );
             }
 
   project-checks:
@@ -74,18 +132,23 @@ jobs:
   quality:
     name: quality
     if: always()
-    needs: [pr-description, project-checks]
+    needs: [branch-policy, pr-description, project-checks]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Confirmar las validaciones requeridas para el merge
         env:
           DESCRIPTION_RESULT: ${{ needs.pr-description.result }}
+          BRANCH_POLICY_RESULT: ${{ needs.branch-policy.result }}
           PROJECT_RESULT: ${{ needs.project-checks.result }}
         run: |
           failed=0
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$BRANCH_POLICY_RESULT" != success ]; then
+            echo "::error title=Política de ramas::El PR no sigue el flujo feature → staging → main."
+            failed=1
+          fi
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$DESCRIPTION_RESULT" != success ]; then
-            echo "::error title=Descripción del PR::Revisa el resultado de Rellenar descripción del PR."
+            echo "::error title=Descripción del PR::Completa la descripción y el apartado de comprobaciones."
             failed=1
           fi
           if [ "$PROJECT_RESULT" != success ]; then

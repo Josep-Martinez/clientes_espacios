@@ -219,7 +219,15 @@ No hagas commits directamente en `main` ni en `staging`. Mantén cada commit cen
 4. Integra la promoción de `staging` a `main` con **merge commit**. Conserva ambas ramas permanentes. La promoción no requiere crear ni borrar una rama adicional.
 5. No publiques, hagas push, abras ni combines pull requests sin autorización explícita del usuario. Puedes preparar localmente la rama, los commits y el texto del pull request dentro del alcance autorizado.
 
-Un pull request debe resumir el cambio, explicar las decisiones relevantes, enumerar las comprobaciones ejecutadas y señalar cualquier riesgo o comprobación pendiente. No afirmes que una validación pasó si no se ejecutó.
+GitHub usa `staging` como rama predeterminada. El workflow valida que los PR solo se dirijan a `staging` o `main`, que los PR de trabajo usen una rama `feature/`, `fix/`, `docs/` o `chore/` basada en la punta actual de `staging`, y que solo `staging` pueda ser origen de un PR hacia `main`. No intentes sortear estas comprobaciones ni integres cambios directos en las ramas permanentes.
+
+### Formato obligatorio de la descripción del pull request
+
+- Usa `.github/pull_request_template.md` y conserva las secciones `## Descripción` y `## Cómo se ha probado`. El check de GitHub Actions exige que ambas incluyan contenido visible. Los comentarios HTML y los títulos vacíos no cuentan.
+- En `Descripción`, resume qué cambia, por qué se hace y el efecto relevante. Añade decisiones o riesgos si ayudan a entender el alcance.
+- En `Cómo se ha probado`, enumera los comandos realmente ejecutados y su resultado. Si no se ejecutaron pruebas o comprobaciones, dilo con claridad y explica qué queda pendiente.
+- No afirmes que una validación pasó si no se ejecutó. No presentes como pasado un check de GitHub Actions que todavía esté pendiente.
+- Cuando el usuario pida preparar una PR, entrega un título y el cuerpo completo listo para copiar con el formato de la plantilla. Indica `base` y `compare` cuando se conozcan. No abras ni publiques la PR sin la autorización prevista en esta sección.
 
 ## Architecture Patterns
 
