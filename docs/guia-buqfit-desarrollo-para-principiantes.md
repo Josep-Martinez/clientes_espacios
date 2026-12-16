@@ -228,13 +228,13 @@ No actives servicios, pagos, cuentas ni despliegues como parte de esta fase. Par
 ## 11. Qué falta para continuar
 
 1. Abrir la web y revisar manualmente los flujos principales de demostración.
-2. Ejecutar las comprobaciones automatizadas existentes y confirmar que los checks de CI funcionan. El prompt [Revisión integral de BuqFit](prompts/revision-integral-buqfit.md) contiene el plan copiable para esa revisión.
+2. Ejecutar las comprobaciones automatizadas existentes y confirmar que los checks de CI funcionan. Para `pnpm quality:check` local, Docker Desktop debe estar abierto y la base preparada con `pnpm db:start`. En GitHub Actions, el flujo prepara PostgreSQL antes de llamar a ese control. El prompt [Revisión integral de BuqFit](prompts/revision-integral-buqfit.md) contiene el plan copiable para esa revisión.
 3. Después de revisar manualmente API y web, crear otra copia con `pnpm db:backup`. Ya se creó una copia de la base nativa al finalizar esta migración.
 4. Decidir el sistema de cuentas real. Los perfiles actuales son de demostración y no equivalen a registro e inicio de sesión de clientes.
 5. Evaluar Capacitor cuando se definan los requisitos móviles.
 6. Antes de desplegar Fastify, adaptar la configuración del servidor para aceptar el puerto `PORT` de la plataforma y escuchar en `0.0.0.0` en producción. Hoy la API está limitada intencionalmente a loopback. También habrá que configurar los orígenes web públicos y los secretos de producción.
 7. La guía de despliegue de producción está en [GUIA_POSTGRESQL_PRODUCCION.md](implementacion/GUIA_POSTGRESQL_PRODUCCION.md). Es una guía de preparación con pasos previstos y bloqueos actuales. No hay un despliegue listo para ejecutar todavía.
-7. Elegir alojamiento, archivos, copias, correo y dominio cuando haga falta un entorno público. Comparar precios y límites oficiales antes de habilitar facturación.
+8. Elegir alojamiento, archivos, copias, correo y dominio cuando haga falta un entorno público. Comparar precios y límites oficiales antes de habilitar facturación.
 
 La importación y el arranque de PostgreSQL sí se comprobaron. No se ejecutaron pruebas unitarias, de integración, compilación ni recorridos de interfaz durante esta actualización.
 

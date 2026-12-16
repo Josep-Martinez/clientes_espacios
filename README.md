@@ -108,7 +108,7 @@ pnpm build
 pnpm quality:check
 ```
 
-`pnpm test:integration` requiere Docker funcionando. No se ejecutan pruebas automáticamente al iniciar la aplicación.
+`pnpm test:integration` y `pnpm quality:check` requieren Docker Desktop abierto y PostgreSQL preparado. Antes de ejecutar `pnpm quality:check` localmente, inicia la base con `pnpm db:start`. GitHub Actions arranca Docker y PostgreSQL antes de ejecutar el control de calidad. No se ejecutan pruebas automáticamente al iniciar la aplicación.
 
 ## Ramas Git
 
