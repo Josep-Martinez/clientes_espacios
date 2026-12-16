@@ -13,11 +13,11 @@ BuqFit conecta a clientes con profesionales y espacios para sesiones de bienesta
 
 ## Requisitos
 
-- macOS con Docker Desktop abierto.
+- macOS con Docker Desktop instalado.
 - Node.js 22 o superior.
 - pnpm 12.15.0.
 
-Comprueba Docker con:
+El comando de desarrollo se ocupa de abrir Docker Desktop en macOS si el motor no está en marcha. Para comprobar Docker manualmente:
 
 ```bash
 docker info
@@ -29,13 +29,12 @@ Desde la carpeta del proyecto:
 
 ```bash
 pnpm install
-pnpm db:start
 pnpm dev
 ```
 
 Abre <http://127.0.0.1:5173>. La API local responde en <http://127.0.0.1:3001>.
 
-`pnpm db:start` crea credenciales aleatorias en `.env.docker.local` si no existe, arranca PostgreSQL, espera su comprobación de salud, aplica migraciones pendientes y carga los datos de demostración solo si la base está vacía. La contraseña real queda fuera del repositorio.
+`pnpm dev` abre Docker Desktop en macOS si está cerrado, espera a que el motor esté listo y después inicia PostgreSQL, la API y la web. `pnpm db:start` también puede iniciar Docker Desktop por sí solo. El primer arranque crea credenciales aleatorias en `.env.docker.local`, aplica migraciones pendientes y carga los datos de demostración solo si la base está vacía. Las contraseñas quedan fuera del repositorio.
 
 ## Uso diario
 
@@ -43,7 +42,7 @@ Abre <http://127.0.0.1:5173>. La API local responde en <http://127.0.0.1:3001>.
 pnpm dev
 ```
 
-`pnpm dev` comprueba e inicia PostgreSQL antes de arrancar la API y la web. Para terminar la aplicación, pulsa `Ctrl+C`. PostgreSQL puede quedarse encendido. Para detenerlo conservando sus datos:
+`pnpm dev` abre Docker Desktop en macOS cuando hace falta, inicia PostgreSQL y después arranca la API y la web. Para terminar la aplicación, pulsa `Ctrl+C`. PostgreSQL puede quedarse encendido. Para detenerlo conservando sus datos:
 
 ```bash
 pnpm db:stop
@@ -53,16 +52,16 @@ La próxima vez usa `pnpm dev`. No hay que reconstruir la base ni volver a carga
 
 ## Comandos de base de datos
 
-| Comando | Para qué sirve |
-| --- | --- |
-| `pnpm db:start` | Inicia PostgreSQL y aplica las migraciones pendientes. Carga semillas solo en una base vacía. |
-| `pnpm db:status` | Muestra si PostgreSQL está activo. |
-| `pnpm db:stop` | Detiene PostgreSQL sin borrar el volumen. |
-| `pnpm db:migrate` | Aplica migraciones SQL que aún no se han aplicado. |
-| `pnpm db:seed` | Carga datos ficticios una sola vez, solo si no hay datos. |
-| `pnpm db:backup` | Guarda una copia privada en `backups/`. |
-| `pnpm local:calendar:refresh` | Mueve fechas de demostración que ya quedaron en el pasado. |
-| `pnpm test:integration` | Usa una base desechable local para las pruebas de integración existentes. |
+| Comando                       | Para qué sirve                                                                                |
+| ----------------------------- | --------------------------------------------------------------------------------------------- |
+| `pnpm db:start`               | En macOS abre Docker Desktop si hace falta, inicia PostgreSQL y aplica migraciones. Carga semillas solo en una base vacía. |
+| `pnpm db:status`              | Muestra si PostgreSQL está activo.                                                            |
+| `pnpm db:stop`                | Detiene PostgreSQL sin borrar el volumen.                                                     |
+| `pnpm db:migrate`             | Aplica migraciones SQL que aún no se han aplicado.                                            |
+| `pnpm db:seed`                | Carga datos ficticios una sola vez, solo si no hay datos.                                     |
+| `pnpm db:backup`              | Guarda una copia privada en `backups/`.                                                       |
+| `pnpm local:calendar:refresh` | Mueve fechas de demostración que ya quedaron en el pasado.                                    |
+| `pnpm test:integration`       | Usa una base desechable local para las pruebas de integración existentes.                     |
 
 No se ofrece un comando de reinicio que borre datos. No uses `docker compose down -v`, `docker volume rm` ni borres `buqfit_postgres_data`: el volumen contiene la base persistente de desarrollo. Las copias de `backups/` también pueden contener datos privados; no las subas a GitHub.
 
@@ -123,5 +122,6 @@ Una rama `staging` no es una web de pruebas desplegada. Si más adelante se nece
 ## Más información
 
 - [Guía de desarrollo de BuqFit para principiantes](docs/guia-buqfit-desarrollo-para-principiantes.md)
+- [Preparación del despliegue PostgreSQL en producción](docs/implementacion/GUIA_POSTGRESQL_PRODUCCION.md)
 - [Documentación funcional y técnica](docs/DOCUMENTACION_COMPLETA_BUQFIT.md)
 - [Plan de la primera versión](docs/implementacion/PLAN_BUQFIT_V1.md)

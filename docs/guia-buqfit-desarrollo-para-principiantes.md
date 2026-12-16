@@ -68,21 +68,16 @@ No se ha instalado Capacitor ni Expo todavía. Antes de empezar hacen falta deci
 
 ## 5. Arrancar y parar BuqFit
 
-Abre Docker Desktop y una terminal en la carpeta del proyecto. Comprueba Docker:
-
-```bash
-docker info
-```
+Abre una terminal en la carpeta del proyecto. En macOS, `pnpm dev` abre Docker Desktop si está cerrado y espera a que PostgreSQL pueda arrancar. Docker Desktop debe estar instalado. Si el primer inicio necesita que aceptes una ventana o completes su configuración, hazlo y vuelve a ejecutar el comando.
 
 En la primera instalación, instala dependencias y arranca BuqFit:
 
 ```bash
 pnpm install
-pnpm db:start
 pnpm dev
 ```
 
-`pnpm db:start` genera una configuración local ignorada por Git si todavía no existe, inicia PostgreSQL y espera a que pase la comprobación de salud. Después aplica las migraciones pendientes y carga los datos ficticios solo si la base está vacía. `pnpm dev` vuelve a comprobar la base, actualiza fechas de demostración y arranca API y web. Abre <http://127.0.0.1:5173>; la API está en <http://127.0.0.1:3001>.
+`pnpm dev` prepara PostgreSQL local, abre Docker Desktop en macOS cuando el motor está detenido, espera a que esté listo, aplica las migraciones pendientes y carga los datos ficticios solo si la base está vacía. Después actualiza las fechas de demostración y arranca la API y la web. Abre <http://127.0.0.1:5173>; la API está en <http://127.0.0.1:3001>.
 
 Para el uso diario basta con:
 
@@ -96,13 +91,13 @@ Pulsa `Ctrl+C` para parar la aplicación. PostgreSQL puede quedar encendido. Par
 pnpm db:stop
 ```
 
-No borres el volumen para detener la base. Al volver, ejecuta `pnpm dev`.
+No borres el volumen para detener la base. Al volver, ejecuta `pnpm dev`. Si solo ejecutas `pnpm dev:web`, arrancas únicamente Vite y no PostgreSQL ni la API. Para usar BuqFit normalmente, ejecuta `pnpm dev`.
 
 ### Comandos disponibles
 
 | Comando | Efecto |
 | --- | --- |
-| `pnpm db:start` | Arranca el servicio PostgreSQL, espera que esté saludable, aplica migraciones pendientes y siembra solo una base vacía. |
+| `pnpm db:start` | En macOS abre Docker Desktop si hace falta, inicia PostgreSQL, espera que esté saludable, aplica migraciones y siembra solo una base vacía. |
 | `pnpm db:status` | Muestra estado del servicio. |
 | `pnpm db:stop` | Detiene el contenedor y conserva el volumen. |
 | `pnpm db:migrate` | Aplica solo migraciones aún no registradas. |
@@ -118,6 +113,30 @@ No existe `db:reset` porque puede borrar datos. Tampoco uses `docker compose dow
 `compose.yaml` configura PostgreSQL 17, una comprobación de salud con `pg_isready` y el volumen `buqfit_postgres_data`. Solo publica el puerto en loopback (`127.0.0.1`), no en Internet. El contenedor se puede parar o actualizar; el volumen conserva las tablas y filas.
 
 Consulta el estado sin abrir ni mostrar datos: `docker ps -a` lista contenedores y `docker volume ls` lista volúmenes. El volumen Docker anterior se mantiene intacto como respaldo, junto con la copia lógica privada. La nueva base usa otro volumen.
+
+### Abrir la base para consultar sus tablas
+
+Primero comprueba que Docker está activo y arranca PostgreSQL si hace falta:
+
+```bash
+pnpm db:status
+pnpm db:start
+```
+
+Para entrar desde la terminal con el cliente de PostgreSQL que ya viene dentro del contenedor:
+
+```bash
+docker compose --env-file .env.docker.local -f compose.yaml exec postgres psql -U buqfit_runtime -d buqfit
+```
+
+Dentro de `psql`, puedes listar las tablas y salir así:
+
+```sql
+\dt buqfit.*
+\q
+```
+
+Si prefieres una aplicación visual compatible con PostgreSQL, puedes usar DBeaver Community. Crea una conexión PostgreSQL con host `127.0.0.1`, puerto `55432`, base `buqfit` y usuario `buqfit_runtime`. Lee la contraseña en tu archivo local ignorado `.env.docker.local` y no la copies en capturas, chats ni repositorios. Usa el puerto local indicado aquí y evita conectarte con el usuario administrador para consultas cotidianas. La aplicación visual es opcional, no forma parte del proyecto.
 
 ## 6. Variables privadas
 
@@ -214,6 +233,7 @@ No actives servicios, pagos, cuentas ni despliegues como parte de esta fase. Par
 4. Decidir el sistema de cuentas real. Los perfiles actuales son de demostración y no equivalen a registro e inicio de sesión de clientes.
 5. Evaluar Capacitor cuando se definan los requisitos móviles.
 6. Antes de desplegar Fastify, adaptar la configuración del servidor para aceptar el puerto `PORT` de la plataforma y escuchar en `0.0.0.0` en producción. Hoy la API está limitada intencionalmente a loopback. También habrá que configurar los orígenes web públicos y los secretos de producción.
+7. La guía de despliegue de producción está en [GUIA_POSTGRESQL_PRODUCCION.md](implementacion/GUIA_POSTGRESQL_PRODUCCION.md). Es una guía de preparación con pasos previstos y bloqueos actuales. No hay un despliegue listo para ejecutar todavía.
 7. Elegir alojamiento, archivos, copias, correo y dominio cuando haga falta un entorno público. Comparar precios y límites oficiales antes de habilitar facturación.
 
 La importación y el arranque de PostgreSQL sí se comprobaron. No se ejecutaron pruebas unitarias, de integración, compilación ni recorridos de interfaz durante esta actualización.

@@ -18,7 +18,10 @@ let testUrl;
 
 async function applySchema() {
   const env = await readLocalDatabaseEnv();
-  const admin = requireLoopbackUrl(env.DATABASE_ADMIN_URL, "La conexión administrativa");
+  const admin = requireLoopbackUrl(
+    env.DATABASE_ADMIN_URL,
+    "La conexión administrativa",
+  );
   if (
     !["postgres:", "postgresql:"].includes(admin.protocol) ||
     admin.pathname.replace(/^\//, "") !== "buqfit" ||

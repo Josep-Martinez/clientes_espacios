@@ -11,7 +11,9 @@ const database = spawnSync(pnpmCommand, ["run", "db:start"], {
 });
 if (database.status !== 0) {
   if (database.error) {
-    process.stderr.write(`No se pudo iniciar PostgreSQL. ${database.error.message}\n`);
+    process.stderr.write(
+      `No se pudo iniciar PostgreSQL. ${database.error.message}\n`,
+    );
   }
   process.exit(database.status ?? 1);
 }

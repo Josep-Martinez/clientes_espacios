@@ -15,19 +15,63 @@ const isWindows = process.platform === "win32";
 const action = process.argv[2] ?? "start";
 const envPath = resolve(process.cwd(), ".env.docker.local");
 
+function isDockerReady() {
+  const result = spawnSync("docker", ["info"], {
+    stdio: "ignore",
+    shell: isWindows,
+  });
+  return !result.error && result.status === 0;
+}
+
+async function ensureDockerReady() {
+  if (isDockerReady()) return;
+  if (process.platform !== "darwin") {
+    throw new Error(
+      "Docker no está listo. Inicia Docker Desktop o el servicio Docker y vuelve a ejecutar el comando.",
+    );
+  }
+
+  process.stdout.write("Docker no está en marcha. Abriendo Docker Desktop…\n");
+  const launch = spawnSync("open", ["-a", "Docker"], { stdio: "ignore" });
+  if (launch.error || launch.status !== 0) {
+    throw new Error(
+      "No se pudo abrir Docker Desktop. Comprueba que está instalado y ábrelo manualmente.",
+    );
+  }
+
+  process.stdout.write("Esperando a que Docker esté listo…\n");
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, 2_000));
+    if (isDockerReady()) return;
+  }
+  throw new Error(
+    "Docker Desktop se abrió, pero el motor no estuvo listo en 2 minutos. Comprueba Docker Desktop y vuelve a intentarlo.",
+  );
+}
+
 function runCompose(args, { quiet = false } = {}) {
   const result = spawnSync(
     "docker",
     ["compose", "--env-file", envPath, "-f", "compose.yaml", ...args],
-    { cwd: process.cwd(), stdio: quiet ? "ignore" : "inherit", shell: isWindows },
+    {
+      cwd: process.cwd(),
+      stdio: quiet ? "ignore" : "inherit",
+      shell: isWindows,
+    },
   );
   if (result.error || result.status !== 0) {
-    throw new Error("No se pudo completar el comando de Docker Compose. Comprueba Docker Desktop con `docker info`.");
+    throw new Error(
+      "No se pudo completar el comando de Docker Compose. Comprueba Docker Desktop con `docker info`.",
+    );
   }
 }
 
 async function withClient(connectionString, callback) {
-  const client = new Client({ connectionString, connectionTimeoutMillis: 5_000 });
+  const client = new Client({
+    connectionString,
+    connectionTimeoutMillis: 5_000,
+  });
   await client.connect();
   try {
     return await callback(client);
@@ -57,7 +101,9 @@ async function seedEmptyDatabase(client) {
     "SELECT to_regclass('buqfit.actors') IS NOT NULL AND EXISTS (SELECT 1 FROM buqfit.actors) AS has_data",
   );
   if (existing.rows[0]?.has_data) {
-    process.stdout.write("La base ya contiene actores; no se cargan semillas para proteger los datos existentes.\n");
+    process.stdout.write(
+      "La base ya contiene actores; no se cargan semillas para proteger los datos existentes.\n",
+    );
     return;
   }
 
@@ -76,6 +122,7 @@ async function seedEmptyDatabase(client) {
 }
 
 async function startDatabase() {
+  await ensureDockerReady();
   await ensureLocalDatabaseEnv();
   const env = await readLocalDatabaseEnv();
   runCompose(["up", "-d", "--wait"]);
@@ -84,7 +131,9 @@ async function startDatabase() {
     await configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD);
     await seedEmptyDatabase(client);
   });
-  process.stdout.write("PostgreSQL está listo en Docker; sus datos permanecen en el volumen buqfit_postgres_data.\n");
+  process.stdout.write(
+    "PostgreSQL está listo en Docker; sus datos permanecen en el volumen buqfit_postgres_data.\n",
+  );
 }
 
 async function migrateDatabase() {
@@ -110,8 +159,27 @@ async function backupDatabase() {
   try {
     const child = spawn(
       "docker",
-      ["compose", "--env-file", envPath, "-f", "compose.yaml", "exec", "-T", "postgres", "pg_dump", "-U", "postgres", "-d", "buqfit", "--format=custom"],
-      { cwd: process.cwd(), stdio: ["ignore", output.fd, "ignore"], shell: isWindows },
+      [
+        "compose",
+        "--env-file",
+        envPath,
+        "-f",
+        "compose.yaml",
+        "exec",
+        "-T",
+        "postgres",
+        "pg_dump",
+        "-U",
+        "postgres",
+        "-d",
+        "buqfit",
+        "--format=custom",
+      ],
+      {
+        cwd: process.cwd(),
+        stdio: ["ignore", output.fd, "ignore"],
+        shell: isWindows,
+      },
     );
     const [code] = await once(child, "close");
     if (code !== 0) throw new Error("pg_dump terminó con error.");
@@ -119,7 +187,9 @@ async function backupDatabase() {
   } catch {
     await output.close();
     await rm(path, { force: true });
-    throw new Error("No se pudo crear la copia local. Comprueba Docker y el espacio disponible.");
+    throw new Error(
+      "No se pudo crear la copia local. Comprueba Docker y el espacio disponible.",
+    );
   }
   await output.close();
   await chmod(path, 0o600);
@@ -131,19 +201,34 @@ async function runRestore(args, archivePath) {
     const child = spawn(
       "docker",
       [
-        "compose", "--env-file", envPath, "-f", "compose.yaml", "exec", "-T",
-        "postgres", ...args,
+        "compose",
+        "--env-file",
+        envPath,
+        "-f",
+        "compose.yaml",
+        "exec",
+        "-T",
+        "postgres",
+        ...args,
       ],
-      { cwd: process.cwd(), stdio: ["pipe", "ignore", "pipe"], shell: isWindows },
+      {
+        cwd: process.cwd(),
+        stdio: ["pipe", "ignore", "pipe"],
+        shell: isWindows,
+      },
     );
     let stderr = "";
     child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
     child.on("error", rejectPromise);
     child.stdin.on("error", (error) => {
       if (error?.code === "EPIPE") return;
       child.kill();
-      rejectPromise(new Error("No se pudo enviar la copia al restaurador PostgreSQL."));
+      rejectPromise(
+        new Error("No se pudo enviar la copia al restaurador PostgreSQL."),
+      );
     });
     child.on("close", (code) => {
       if (code === 0) resolvePromise();
@@ -153,11 +238,19 @@ async function runRestore(args, archivePath) {
           ["duplicados", /duplicate key/i],
           ["clave foránea", /foreign key|violates foreign key constraint/i],
           ["objeto de esquema ausente", /does not exist/i],
-          ["versión o formato de archivo", /unsupported version|not a valid archive/i],
+          [
+            "versión o formato de archivo",
+            /unsupported version|not a valid archive/i,
+          ],
         ];
-        const category = categories.find(([, pattern]) => pattern.test(stderr))?.[0]
-          ?? "error de restauración PostgreSQL";
-        rejectPromise(new Error(`La copia no se pudo validar/restaurar (${category}). No se muestran datos del respaldo.`));
+        const category =
+          categories.find(([, pattern]) => pattern.test(stderr))?.[0] ??
+          "error de restauración PostgreSQL";
+        rejectPromise(
+          new Error(
+            `La copia no se pudo validar/restaurar (${category}). No se muestran datos del respaldo.`,
+          ),
+        );
       }
     });
     createReadStream(archivePath)
@@ -191,7 +284,8 @@ async function importLegacyDatabase(archiveArgument) {
     );
     // This reference table is populated by the migration and is already present in the archive.
     // Restoring both copies would collide on its composite primary key.
-    restoreTables = rows.map(({ tablename }) => tablename)
+    restoreTables = rows
+      .map(({ tablename }) => tablename)
       .filter((tablename) => tablename !== "professional_qualification_rules");
     const tablesWithData = [];
     for (const tablename of restoreTables) {
@@ -202,15 +296,29 @@ async function importLegacyDatabase(archiveArgument) {
       if (result.rows[0].has_data) tablesWithData.push(tablename);
     }
     if (tablesWithData.length > 0) {
-      throw new Error("La base de destino ya contiene datos de BuqFit; se cancela la importación para evitar mezclarlos o sobrescribirlos.");
+      throw new Error(
+        "La base de destino ya contiene datos de BuqFit; se cancela la importación para evitar mezclarlos o sobrescribirlos.",
+      );
     }
   });
-  await runRestore([
-    "pg_restore", "--data-only", "--schema=buqfit", "--no-owner", "--no-acl",
-    "--disable-triggers", "--single-transaction", "--exit-on-error",
-    ...restoreTables.flatMap((tablename) => ["--table", tablename]),
-    "-U", "postgres", "-d", "buqfit",
-  ], archivePath);
+  await runRestore(
+    [
+      "pg_restore",
+      "--data-only",
+      "--schema=buqfit",
+      "--no-owner",
+      "--no-acl",
+      "--disable-triggers",
+      "--single-transaction",
+      "--exit-on-error",
+      ...restoreTables.flatMap((tablename) => ["--table", tablename]),
+      "-U",
+      "postgres",
+      "-d",
+      "buqfit",
+    ],
+    archivePath,
+  );
   await withClient(env.DATABASE_ADMIN_URL, async (client) => {
     await client.query(`CREATE TABLE IF NOT EXISTS public.buqfit_seed_runs (
       name text PRIMARY KEY,
@@ -237,16 +345,24 @@ try {
   else if (action === "stop") {
     await readLocalDatabaseEnv();
     runCompose(["stop"]);
-    process.stdout.write("PostgreSQL detenido; el volumen y los datos se conservan.\n");
+    process.stdout.write(
+      "PostgreSQL detenido; el volumen y los datos se conservan.\n",
+    );
   } else if (action === "migrate") await migrateDatabase();
   else if (action === "seed") await seedDatabase();
   else if (action === "status") {
     await readLocalDatabaseEnv();
     runCompose(["ps"]);
   } else if (action === "backup") await backupDatabase();
-  else if (action === "import-legacy") await importLegacyDatabase(process.argv[3]);
-  else throw new Error("Comando desconocido. Usa start, stop, migrate, seed, status, backup o import-legacy.");
+  else if (action === "import-legacy")
+    await importLegacyDatabase(process.argv[3]);
+  else
+    throw new Error(
+      "Comando desconocido. Usa start, stop, migrate, seed, status, backup o import-legacy.",
+    );
 } catch (error) {
-  process.stderr.write(`${error instanceof Error ? error.message : "Error inesperado en PostgreSQL local."}\n`);
+  process.stderr.write(
+    `${error instanceof Error ? error.message : "Error inesperado en PostgreSQL local."}\n`,
+  );
   process.exitCode = 1;
 }

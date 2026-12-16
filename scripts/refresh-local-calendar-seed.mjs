@@ -24,7 +24,10 @@ const TEMPORARY_SHIFT_DAYS = 100_000;
 // Calendar fixture rows live in db/seed.sql; this script only moves their dates forward.
 async function getLocalAdminUrl() {
   const env = await readLocalDatabaseEnv();
-  const databaseUrl = requireLoopbackUrl(env.DATABASE_ADMIN_URL, "Local database URL");
+  const databaseUrl = requireLoopbackUrl(
+    env.DATABASE_ADMIN_URL,
+    "Local database URL",
+  );
   if (
     !["postgres:", "postgresql:"].includes(databaseUrl.protocol) ||
     databaseUrl.pathname.replace(/^\//, "") !== "buqfit" ||
@@ -401,11 +404,9 @@ try {
   if (["ECONNREFUSED", "ETIMEDOUT", "ECONNRESET", "57P03"].includes(code)) {
     detail = "PostgreSQL local no acepta conexiones. Ejecuta `pnpm db:start`.";
   } else if (["3F000", "42P01", "42703", "42883"].includes(code)) {
-    detail =
-      "Faltan objetos del esquema local. Ejecuta `pnpm db:migrate`.";
+    detail = "Faltan objetos del esquema local. Ejecuta `pnpm db:migrate`.";
   } else if (code === "28P01") {
-    detail =
-      "PostgreSQL rechazó la credencial administrativa local.";
+    detail = "PostgreSQL rechazó la credencial administrativa local.";
   } else if (typeof code === "string" && /^[0-9A-Z]{5,20}$/.test(code)) {
     detail = `PostgreSQL o Node devolvió el código ${code}.`;
   } else if (error?.constructor === Error) {

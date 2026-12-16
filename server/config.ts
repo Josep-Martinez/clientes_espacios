@@ -3,7 +3,10 @@ import { resolve } from "node:path";
 
 function loadLocalEnvironment(): void {
   try {
-    const contents = readFileSync(resolve(process.cwd(), ".env.docker.local"), "utf8");
+    const contents = readFileSync(
+      resolve(process.cwd(), ".env.docker.local"),
+      "utf8",
+    );
     for (const line of contents.split(/\r?\n/)) {
       const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
       if (!match || process.env[match[1]] !== undefined) continue;
