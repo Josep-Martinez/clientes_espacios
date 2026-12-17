@@ -1,6 +1,7 @@
 import { createApp } from "./app.ts";
 import { readServerConfig } from "./config.ts";
 import { createPool } from "./db.ts";
+import { readActorsForStartup } from "./startupDatabase.ts";
 
 const config = readServerConfig();
 const pool = createPool(config);
@@ -10,7 +11,9 @@ async function waitForDatabase(): Promise<void> {
   const deadline = Date.now() + 30_000;
   while (true) {
     try {
-      await pool.query("SELECT 1 FROM buqfit.actors LIMIT 1");
+      await readActorsForStartup(() =>
+        pool.query("SELECT 1 FROM buqfit.actors LIMIT 1"),
+      );
       await assertNoPendingLegacyImport();
       return;
     } catch (error) {
@@ -71,6 +74,9 @@ try {
     detail = `El puerto ${config.port} está ocupado. Libera el puerto y vuelve a arrancar.`;
   } else if (code === "BUQFIT_IMPORT_PENDING") {
     detail = error instanceof Error ? error.message : detail;
+  } else if (code === "BUQFIT_ACTORS_PERMISSION") {
+    detail =
+      "La API no tiene permiso SELECT sobre buqfit.actors. Revisa los permisos del rol buqfit_runtime y vuelve a iniciar.";
   } else if (code === "42501") {
     detail =
       "La API no pudo comprobar el estado de una importación histórica. Ejecuta `pnpm db:import-legacy` con el mismo respaldo antes de arrancarla.";
