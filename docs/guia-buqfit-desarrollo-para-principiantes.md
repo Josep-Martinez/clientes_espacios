@@ -43,7 +43,7 @@ main  ← PR automática desde staging  ← PR desde feature/mi-cambio
 - `staging`: cambios integrados y revisados antes de considerarlos estables.
 - `feature/nombre`: una rama temporal por tarea, creada desde `staging`.
 
-Cuando se integra una PR de trabajo en `staging`, GitHub crea o actualiza una PR en borrador desde `staging` hacia `main`. Su descripción recopila las descripciones de las PR de trabajo y añade una lista de los commits incluidos desde la última promoción. Así queda preparada la propuesta para revisar la próxima versión estable. No se fusiona ni se despliega sola. Cuando esté lista, márcala como lista para revisión. La protección de `main` exige que pasen los checks de calidad y que otra persona la apruebe. Integra esta promoción con **Create a merge commit**.
+Cuando se integra una PR de trabajo en `staging`, GitHub crea o actualiza una PR en borrador desde `staging` hacia `main`. Su descripción recopila las descripciones de las PR de trabajo y añade una lista de los commits incluidos desde la última promoción. Así queda preparada la propuesta para revisar la próxima versión estable. No se fusiona ni se despliega sola. Cuando esté lista, márcala como lista para revisión. La protección de `main` exige que pasen los checks de calidad y que otra persona la apruebe. Integra esta promoción con **Squash and merge**.
 
 Al abrir una PR, GitHub solicita revisión a `albitadubon`, `arturogonzalezdolz`, `kotoro506` y `Josep-Martinez`, dejando fuera automáticamente a quien la creó. Esto envía solicitudes de revisión, pero no exige aprobación para combinar PR hacia `staging`.
 
