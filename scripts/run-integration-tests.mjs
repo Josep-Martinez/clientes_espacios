@@ -7,6 +7,7 @@ import {
   requireLoopbackUrl,
 } from "./lib/localDatabase.mjs";
 import { applyMigrations } from "./lib/databaseMigrations.mjs";
+import { assertComposeDatabaseMatches } from "./lib/localComposeDatabase.mjs";
 
 const { Client } = pg;
 const databaseName = `buqfit_test_${process.pid}_${randomBytes(4).toString("hex")}`;
@@ -53,6 +54,7 @@ async function applySchema() {
   });
   await adminClient.connect();
   try {
+    await assertComposeDatabaseMatches(adminClient);
     await adminClient.query(
       `CREATE DATABASE ${quotedDatabaseName} TEMPLATE template0`,
     );

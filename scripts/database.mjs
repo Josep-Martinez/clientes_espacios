@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, chmod, open, readFile, rm, stat } from "node:fs/promises";
 import { once } from "node:events";
@@ -10,6 +11,11 @@ import {
   readLocalDatabaseEnv,
 } from "./lib/localDatabase.mjs";
 import { withDatabaseLifecycleLock } from "./lib/databaseLocks.mjs";
+import {
+  assertComposeDatabaseMatches,
+  composeEnvironment,
+} from "./lib/localComposeDatabase.mjs";
+import { missingArchiveTables, rowCountsMatch } from "./lib/legacyImport.mjs";
 
 const { Client } = pg;
 const isWindows = process.platform === "win32";
@@ -38,7 +44,7 @@ function runCompose(args, { quiet = false } = {}) {
     {
       cwd: process.cwd(),
       stdio: quiet ? "ignore" : "inherit",
-      shell: isWindows,
+      env: composeEnvironment(),
     },
   );
   if (result.error || result.status !== 0) {
@@ -75,6 +81,19 @@ async function seedEmptyDatabase(client) {
       name text PRIMARY KEY,
       applied_at timestamptz NOT NULL DEFAULT now()
     )`);
+    const importTable = await client.query(
+      "SELECT to_regclass('public.buqfit_legacy_imports') AS name",
+    );
+    if (importTable.rows[0]?.name) {
+      const pendingImport = await client.query(
+        "SELECT EXISTS (SELECT 1 FROM public.buqfit_legacy_imports WHERE status='pending') AS pending",
+      );
+      if (pendingImport.rows[0]?.pending) {
+        throw new Error(
+          "Hay una importación histórica pendiente. Repite `pnpm db:import-legacy` con el mismo respaldo antes de iniciar la aplicación.",
+        );
+      }
+    }
     const marker = await client.query(
       "SELECT 1 FROM public.buqfit_seed_runs WHERE name='development'",
     );
@@ -110,6 +129,7 @@ async function startDatabase() {
   const env = await readLocalDatabaseEnv();
   runCompose(["up", "-d", "--wait"]);
   await withClient(env.DATABASE_ADMIN_URL, async (client) => {
+    await assertComposeDatabaseMatches(client);
     await applyMigrations(client);
     await configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD);
     await seedEmptyDatabase(client);
@@ -120,20 +140,33 @@ async function startDatabase() {
 }
 
 async function migrateDatabase() {
+  ensureDockerReady();
+  await ensureLocalDatabaseEnv();
   const env = await readLocalDatabaseEnv();
+  runCompose(["up", "-d", "--wait"]);
   await withClient(env.DATABASE_ADMIN_URL, async (client) => {
+    await assertComposeDatabaseMatches(client);
     await applyMigrations(client);
     await configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD);
   });
 }
 
 async function seedDatabase() {
+  ensureDockerReady();
+  await ensureLocalDatabaseEnv();
   const env = await readLocalDatabaseEnv();
-  await withClient(env.DATABASE_ADMIN_URL, seedEmptyDatabase);
+  runCompose(["up", "-d", "--wait"]);
+  await withClient(env.DATABASE_ADMIN_URL, async (client) => {
+    await assertComposeDatabaseMatches(client);
+    await applyMigrations(client);
+    await configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD);
+    await seedEmptyDatabase(client);
+  });
 }
 
 async function backupDatabase() {
-  await readLocalDatabaseEnv();
+  const env = await readLocalDatabaseEnv();
+  await withClient(env.DATABASE_ADMIN_URL, assertComposeDatabaseMatches);
   const backupDirectory = resolve(process.cwd(), "backups");
   await mkdir(backupDirectory, { recursive: true, mode: 0o700 });
   const timestamp = new Date().toISOString().replaceAll(":", "-");
@@ -161,7 +194,7 @@ async function backupDatabase() {
       {
         cwd: process.cwd(),
         stdio: ["ignore", output.fd, "ignore"],
-        shell: isWindows,
+        env: composeEnvironment(),
       },
     );
     const [code] = await once(child, "close");
@@ -179,7 +212,11 @@ async function backupDatabase() {
   process.stdout.write(`Copia de PostgreSQL creada en ${path}.\n`);
 }
 
-async function runRestore(args, archivePath, { captureStdout = false } = {}) {
+async function runRestore(
+  args,
+  archivePath,
+  { captureStdout = false, onStdoutLine } = {},
+) {
   await new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(
       "docker",
@@ -196,20 +233,30 @@ async function runRestore(args, archivePath, { captureStdout = false } = {}) {
       ],
       {
         cwd: process.cwd(),
-        stdio: ["pipe", captureStdout ? "pipe" : "ignore", "pipe"],
-        shell: isWindows,
+        stdio: [
+          "pipe",
+          captureStdout || onStdoutLine ? "pipe" : "ignore",
+          "pipe",
+        ],
+        env: composeEnvironment(),
       },
     );
     let stderr = "";
     let stdout = "";
+    let pendingLine = "";
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk) => {
       stderr += chunk;
     });
-    if (captureStdout) {
+    if (captureStdout || onStdoutLine) {
       child.stdout.setEncoding("utf8");
       child.stdout.on("data", (chunk) => {
-        stdout += chunk;
+        if (captureStdout) stdout += chunk;
+        if (onStdoutLine) {
+          const lines = `${pendingLine}${chunk}`.split(/\r?\n/);
+          pendingLine = lines.pop() ?? "";
+          for (const line of lines) onStdoutLine(line);
+        }
       });
     }
     child.on("error", rejectPromise);
@@ -221,6 +268,7 @@ async function runRestore(args, archivePath, { captureStdout = false } = {}) {
       );
     });
     child.on("close", (code) => {
+      if (pendingLine && onStdoutLine) onStdoutLine(pendingLine);
       if (code === 0) resolvePromise(stdout);
       else {
         const categories = [
@@ -264,6 +312,105 @@ function readArchiveTableDataEntries(restoreList) {
   );
 }
 
+async function hashArchive(archivePath) {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(archivePath)) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+async function readArchiveTableRowCounts(archivePath, tables) {
+  const allowedTables = new Set(tables);
+  const counts = Object.fromEntries(tables.map((table) => [table, 0]));
+  const observedTables = new Set();
+  let currentTable = null;
+  await runRestore(
+    [
+      "pg_restore",
+      "--data-only",
+      "--schema=buqfit",
+      "--no-owner",
+      "--no-acl",
+      "--file=-",
+    ],
+    archivePath,
+    {
+      onStdoutLine(line) {
+        const copy = line.match(
+          /^COPY (?:buqfit\.|"buqfit"\.)(?:"([^"]+)"|([a-z0-9_]+)) \(/,
+        );
+        if (copy) {
+          const table = copy[1] ?? copy[2];
+          currentTable = allowedTables.has(table) ? table : null;
+          if (currentTable) observedTables.add(currentTable);
+          return;
+        }
+        if (!currentTable) return;
+        if (line === "\\.") currentTable = null;
+        else counts[currentTable] += 1;
+      },
+    },
+  );
+  const missingTables = missingArchiveTables(tables, observedTables);
+  if (missingTables.length > 0) {
+    throw new Error(
+      "El respaldo no contiene bloques de datos compatibles para todas las tablas. No se inicia la importación.",
+    );
+  }
+  return counts;
+}
+
+async function readTableRowCounts(client, tables) {
+  const counts = {};
+  for (const table of tables) {
+    const safeName = table.replaceAll('"', '""');
+    const result = await client.query(
+      `SELECT count(*)::text AS count FROM buqfit."${safeName}"`,
+    );
+    counts[table] = Number(result.rows[0].count);
+  }
+  return counts;
+}
+
+async function assertForeignKeysValidated(client) {
+  const result = await client.query(
+    `SELECT count(*)::integer AS count
+       FROM pg_constraint
+      WHERE contype='f' AND connamespace='buqfit'::regnamespace
+        AND NOT convalidated`,
+  );
+  if (result.rows[0].count > 0) {
+    throw new Error(
+      "La importación dejó relaciones de clave foránea sin validar.",
+    );
+  }
+}
+
+async function finalizeLegacyImport(client, archiveSha256) {
+  await client.query("BEGIN");
+  try {
+    await client.query(`CREATE TABLE IF NOT EXISTS public.buqfit_seed_runs (
+      name text PRIMARY KEY,
+      applied_at timestamptz NOT NULL DEFAULT now()
+    )`);
+    await client.query(
+      "INSERT INTO public.buqfit_seed_runs(name) VALUES('development') ON CONFLICT DO NOTHING",
+    );
+    const receipt = await client.query(
+      `UPDATE public.buqfit_legacy_imports
+          SET status='completed',completed_at=now()
+        WHERE archive_sha256=$1 AND status='pending'`,
+      [archiveSha256],
+    );
+    if (receipt.rowCount !== 1) {
+      throw new Error("No se pudo confirmar el recibo de importación.");
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  }
+}
+
 async function importLegacyDatabase(archiveArgument) {
   if (!archiveArgument) {
     throw new Error("Indica la ruta de la copia .dump que quieres importar.");
@@ -279,9 +426,11 @@ async function importLegacyDatabase(archiveArgument) {
     captureStdout: true,
   });
   const archiveTables = readArchiveTableDataEntries(restoreList);
+  const archiveSha256 = await hashArchive(archivePath);
   const env = await readLocalDatabaseEnv();
   await withClient(env.DATABASE_ADMIN_URL, async (client) => {
     await withDatabaseLifecycleLock(client, async () => {
+      const targetSystemIdentifier = await assertComposeDatabaseMatches(client);
       await applyMigrations(client);
       const { rows } = await client.query(
         "SELECT tablename FROM pg_tables WHERE schemaname='buqfit' ORDER BY tablename",
@@ -312,6 +461,48 @@ async function importLegacyDatabase(archiveArgument) {
         );
       }
 
+      const archiveRowCounts = await readArchiveTableRowCounts(
+        archivePath,
+        dataTables,
+      );
+      await client.query(`CREATE TABLE IF NOT EXISTS public.buqfit_legacy_imports (
+        archive_sha256 text PRIMARY KEY,
+        target_system_identifier text NOT NULL,
+        table_row_counts jsonb NOT NULL,
+        status text NOT NULL CHECK (status IN ('pending','completed')),
+        started_at timestamptz NOT NULL DEFAULT now(),
+        completed_at timestamptz
+      )`);
+      const existingReceipt = await client.query(
+        `SELECT target_system_identifier,table_row_counts,status
+           FROM public.buqfit_legacy_imports WHERE archive_sha256=$1`,
+        [archiveSha256],
+      );
+      const receipt = existingReceipt.rows[0];
+      if (
+        receipt &&
+        receipt.target_system_identifier !== targetSystemIdentifier
+      ) {
+        throw new Error(
+          "Este respaldo ya está asociado a otra instancia PostgreSQL. No se repetirá la importación en este destino.",
+        );
+      }
+      if (
+        receipt &&
+        !rowCountsMatch(receipt.table_row_counts, archiveRowCounts)
+      ) {
+        throw new Error(
+          "Los recuentos guardados para este respaldo no coinciden con el archivo actual. No se modificarán datos.",
+        );
+      }
+      if (receipt?.status === "completed") {
+        await configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD);
+        process.stdout.write(
+          "Este respaldo ya consta como importado en esta instancia PostgreSQL; no se ha repetido la carga.\n",
+        );
+        return;
+      }
+
       await configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD);
       await client.query("ALTER ROLE buqfit_runtime NOLOGIN");
       try {
@@ -328,6 +519,23 @@ async function importLegacyDatabase(archiveArgument) {
           );
         }
 
+        if (receipt) {
+          const currentRowCounts = await readTableRowCounts(client, dataTables);
+          if (rowCountsMatch(archiveRowCounts, currentRowCounts)) {
+            await assertForeignKeysValidated(client);
+            await finalizeLegacyImport(client, archiveSha256);
+            process.stdout.write(
+              "La importación anterior había terminado antes de interrumpirse. Se verificaron sus recuentos y relaciones, y se confirmó el recibo sin volver a cargar datos.\n",
+            );
+            return;
+          }
+          if (Object.values(currentRowCounts).some((count) => count > 0)) {
+            throw new Error(
+              "Hay datos, pero no coinciden con el recibo de una importación interrumpida. Conserva la base y el respaldo para una revisión manual; no borres datos.",
+            );
+          }
+        }
+
         const tablesWithData = [];
         for (const tablename of restoreTables) {
           if (tablename === "professional_qualification_rules") continue;
@@ -340,6 +548,19 @@ async function importLegacyDatabase(archiveArgument) {
         if (tablesWithData.length > 0) {
           throw new Error(
             "La base de destino ya contiene datos de BuqFit; se cancela la importación para evitar mezclarlos o sobrescribirlos.",
+          );
+        }
+
+        if (!receipt) {
+          await client.query(
+            `INSERT INTO public.buqfit_legacy_imports
+               (archive_sha256,target_system_identifier,table_row_counts,status)
+             VALUES($1,$2,$3::jsonb,'pending')`,
+            [
+              archiveSha256,
+              targetSystemIdentifier,
+              JSON.stringify(archiveRowCounts),
+            ],
           );
         }
 
@@ -361,25 +582,14 @@ async function importLegacyDatabase(archiveArgument) {
           archivePath,
         );
 
-        const invalidConstraints = await client.query(
-          `SELECT count(*)::integer AS count
-             FROM pg_constraint
-            WHERE contype='f' AND connamespace='buqfit'::regnamespace
-              AND NOT convalidated`,
-        );
-        if (invalidConstraints.rows[0].count > 0) {
+        const restoredRowCounts = await readTableRowCounts(client, dataTables);
+        if (!rowCountsMatch(archiveRowCounts, restoredRowCounts)) {
           throw new Error(
-            "La importación dejó relaciones de clave foránea sin validar.",
+            "Los recuentos restaurados no coinciden con el respaldo. El recibo queda pendiente para poder verificar o recuperar la operación sin borrar datos.",
           );
         }
-
-        await client.query(`CREATE TABLE IF NOT EXISTS public.buqfit_seed_runs (
-          name text PRIMARY KEY,
-          applied_at timestamptz NOT NULL DEFAULT now()
-        )`);
-        await client.query(
-          "INSERT INTO public.buqfit_seed_runs(name) VALUES('development') ON CONFLICT DO NOTHING",
-        );
+        await assertForeignKeysValidated(client);
+        await finalizeLegacyImport(client, archiveSha256);
         const counts = await client.query(`
           SELECT
             (SELECT count(*) FROM buqfit.actors)::integer AS actors,

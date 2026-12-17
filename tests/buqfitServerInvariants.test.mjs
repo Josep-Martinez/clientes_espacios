@@ -6,9 +6,93 @@ import {
   isDateKey,
   madridLocalInstant,
 } from "../server/availability.ts";
+import {
+  applyLocalEnvironment,
+  assertDevelopmentDatabaseUrl,
+} from "../server/config.ts";
 import { createPool } from "../server/db.ts";
 
+function makeDatabaseUrl({
+  username = "buqfit_runtime",
+  password = "runtime",
+  host = "127.0.0.1",
+  port = "55432",
+  query,
+} = {}) {
+  const url = new URL(`postgresql://${host}:${port}/buqfit`);
+  url.username = username;
+  url.password = password;
+  if (query) {
+    for (const [key, value] of Object.entries(query)) {
+      url.searchParams.set(key, value);
+    }
+  }
+  return url.toString();
+}
+
 describe("BuqFit local date and time invariants", () => {
+  it("does not load PostgreSQL administrator secrets into Fastify", () => {
+    const environment = {
+      NODE_ENV: "development",
+      DATABASE_URL: makeDatabaseUrl({
+        password: "inherited",
+        query: { host: "remote.example" },
+      }),
+      DATABASE_ADMIN_URL: makeDatabaseUrl({
+        username: "postgres",
+        password: "admin",
+      }),
+      POSTGRES_PASSWORD: "admin",
+      BUQFIT_RUNTIME_PASSWORD: "runtime",
+    };
+    applyLocalEnvironment(
+      [
+        `DATABASE_URL=${makeDatabaseUrl()}`,
+        `DATABASE_ADMIN_URL=${makeDatabaseUrl({ username: "postgres", password: "admin" })}`,
+        "POSTGRES_PASSWORD=admin",
+        "BUQFIT_RUNTIME_PASSWORD=runtime",
+      ].join("\n"),
+      environment,
+    );
+
+    assert.equal(environment.DATABASE_URL, makeDatabaseUrl());
+    assert.equal(environment.DATABASE_ADMIN_URL, undefined);
+    assert.equal(environment.POSTGRES_PASSWORD, undefined);
+    assert.equal(environment.BUQFIT_RUNTIME_PASSWORD, undefined);
+  });
+
+  it("rejects development database URL query parameters", () => {
+    assert.throws(
+      () =>
+        assertDevelopmentDatabaseUrl(
+          makeDatabaseUrl({ query: { host: "remote.example" } }),
+        ),
+      /without query parameters/,
+    );
+  });
+
+  it("does not replace a production database URL with the local value", () => {
+    const environment = {
+      DATABASE_URL: makeDatabaseUrl({
+        password: "prod",
+        host: "db.example",
+        port: "5432",
+      }),
+    };
+    applyLocalEnvironment(
+      [
+        "NODE_ENV=production",
+        `DATABASE_URL=${makeDatabaseUrl({ password: "local" })}`,
+      ].join("\n"),
+      environment,
+    );
+
+    assert.equal(
+      environment.DATABASE_URL,
+      makeDatabaseUrl({ password: "prod", host: "db.example", port: "5432" }),
+    );
+  });
+
   it("rejects calendar dates that PostgreSQL would otherwise reject later", () => {
     assert.equal(isDateKey("2026-02-28"), true);
     assert.equal(isDateKey("2026-02-30"), false);

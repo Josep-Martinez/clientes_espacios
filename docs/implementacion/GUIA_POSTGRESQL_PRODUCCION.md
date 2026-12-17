@@ -99,7 +99,7 @@ Las migraciones deben preferir cambios compatibles que permitan desplegar primer
 - [ ] Migraciones remotas con rol separado y permisos mínimos.
 - [ ] Copias automáticas o controladas y una restauración ensayada.
 - [ ] Staging y producción usan bases y secretos diferentes.
-- [ ] Sin datos ficticios ni documentos reales en staging.
+- [ ] Sin datos personales reales ni documentos reales en staging. Se permiten datos y cuentas ficticios.
 - [ ] Alertas de consumo y coste revisadas. Un aviso de gasto no siempre detiene el servicio.
 - [ ] Ruta de salud de la API comprobada y registros revisados para evitar secretos o datos personales.
 

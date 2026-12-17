@@ -85,11 +85,20 @@ if (reuseWeb) {
 const scripts = ["dev:api", ...(reuseWeb ? [] : ["dev:web"])];
 if (scripts.length === 0) process.exit(0);
 
+const apiEnvironment = { ...process.env };
+for (const key of [
+  "DATABASE_ADMIN_URL",
+  "POSTGRES_PASSWORD",
+  "BUQFIT_RUNTIME_PASSWORD",
+]) {
+  delete apiEnvironment[key];
+}
+
 const children = scripts.map((script) =>
   spawn(pnpmCommand, ["run", script], {
     cwd: process.cwd(),
     stdio: "inherit",
-    env: process.env,
+    env: script === "dev:api" ? apiEnvironment : process.env,
     shell: process.platform === "win32",
   }),
 );

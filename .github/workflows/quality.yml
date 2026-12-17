@@ -30,10 +30,16 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPOSITORY: ${{ github.repository }}
         run: |
           if [ "$BASE_REF" = "main" ]; then
             if [ "$HEAD_REF" != "staging" ]; then
               echo "::error title=Destino incorrecto::Solo staging puede abrir un PR hacia main."
+              exit 1
+            fi
+            if [ "$HEAD_REPOSITORY" != "$BASE_REPOSITORY" ]; then
+              echo "::error title=Origen no autorizado::La promoción a main debe venir de staging en este mismo repositorio."
               exit 1
             fi
             exit 0

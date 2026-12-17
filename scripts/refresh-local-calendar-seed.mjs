@@ -3,6 +3,8 @@ import {
   readLocalDatabaseEnv,
   requireLoopbackUrl,
 } from "./lib/localDatabase.mjs";
+import { withDatabaseLifecycleLock } from "./lib/databaseLocks.mjs";
+import { assertComposeDatabaseMatches } from "./lib/localComposeDatabase.mjs";
 import {
   getMovableDemoBookingOccurrenceIds,
   getMovableDemoClassSessionIds,
@@ -340,46 +342,62 @@ async function main() {
   let shiftedByDays = 0;
 
   try {
-    await client.query("BEGIN");
-    await client.query(
-      "SELECT pg_advisory_xact_lock(hashtext('buqfit:local-demo-calendar-seeds'))",
-    );
-    const movableClassSessionIds = await getMovableDemoClassSessionIds(
-      client,
-      CLASS_SESSION_IDS,
-    );
-    const movableBookingOccurrenceIds =
-      await getMovableDemoBookingOccurrenceIds(client, OCCURRENCE_IDS);
-    const requiredShiftDays = await getRequiredShiftDays(
-      client,
-      movableClassSessionIds,
-      movableBookingOccurrenceIds,
-    );
-    if (requiredShiftDays > 0) {
-      const safeShiftDays = await findConflictFreeShift(
-        client,
-        requiredShiftDays,
-        movableClassSessionIds,
-        movableBookingOccurrenceIds,
+    await assertComposeDatabaseMatches(client);
+    await withDatabaseLifecycleLock(client, async () => {
+      const importTable = await client.query(
+        "SELECT to_regclass('public.buqfit_legacy_imports') AS name",
       );
-      if (safeShiftDays === null) {
-        process.stderr.write(
-          "No se refrescaron las fechas demo: no se encontró un periodo libre en los próximos 12 meses.\n",
+      if (importTable.rows[0]?.name) {
+        const pendingImport = await client.query(
+          "SELECT EXISTS (SELECT 1 FROM public.buqfit_legacy_imports WHERE status='pending') AS pending",
         );
-      } else {
-        await shiftDemoCalendarDates(
+        if (pendingImport.rows[0]?.pending) {
+          throw new Error(
+            "Hay una importación histórica pendiente. Repite `pnpm db:import-legacy` con el mismo respaldo antes de actualizar el calendario.",
+          );
+        }
+      }
+
+      await client.query("BEGIN");
+      try {
+        const movableClassSessionIds = await getMovableDemoClassSessionIds(
           client,
-          safeShiftDays,
+          CLASS_SESSION_IDS,
+        );
+        const movableBookingOccurrenceIds =
+          await getMovableDemoBookingOccurrenceIds(client, OCCURRENCE_IDS);
+        const requiredShiftDays = await getRequiredShiftDays(
+          client,
           movableClassSessionIds,
           movableBookingOccurrenceIds,
         );
-        shiftedByDays = safeShiftDays;
+        if (requiredShiftDays > 0) {
+          const safeShiftDays = await findConflictFreeShift(
+            client,
+            requiredShiftDays,
+            movableClassSessionIds,
+            movableBookingOccurrenceIds,
+          );
+          if (safeShiftDays === null) {
+            process.stderr.write(
+              "No se refrescaron las fechas demo: no se encontró un periodo libre en los próximos 12 meses.\n",
+            );
+          } else {
+            await shiftDemoCalendarDates(
+              client,
+              safeShiftDays,
+              movableClassSessionIds,
+              movableBookingOccurrenceIds,
+            );
+            shiftedByDays = safeShiftDays;
+          }
+        }
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
       }
-    }
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
+    });
   } finally {
     await client.end();
   }

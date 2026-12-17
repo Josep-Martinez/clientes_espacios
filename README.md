@@ -59,8 +59,8 @@ La próxima vez usa `pnpm dev`. No hay que reconstruir la base ni volver a carga
 | `pnpm db:start`               | Inicia PostgreSQL y aplica migraciones. Requiere que Docker Desktop ya esté en marcha. Carga semillas solo en una base vacía. |
 | `pnpm db:status`              | Muestra si PostgreSQL está activo.                                                                                            |
 | `pnpm db:stop`                | Detiene PostgreSQL sin borrar el volumen.                                                                                     |
-| `pnpm db:migrate`             | Aplica migraciones SQL que aún no se han aplicado.                                                                            |
-| `pnpm db:seed`                | Carga datos ficticios una sola vez, solo si no hay datos.                                                                     |
+| `pnpm db:migrate`             | Inicia PostgreSQL en Docker y aplica migraciones SQL pendientes.                                                              |
+| `pnpm db:seed`                | Inicia PostgreSQL, aplica migraciones y carga datos ficticios una vez si la base está vacía.                                  |
 | `pnpm db:backup`              | Guarda una copia privada en `backups/`.                                                                                       |
 | `pnpm local:calendar:refresh` | Mueve fechas de demostración que ya quedaron en el pasado.                                                                    |
 | `pnpm test:integration`       | Usa una base desechable local para las pruebas de integración existentes.                                                     |

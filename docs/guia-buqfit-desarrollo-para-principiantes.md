@@ -100,8 +100,8 @@ No borres el volumen para detener la base. Al volver, abre Docker Desktop y ejec
 | `pnpm db:start` | Inicia PostgreSQL, espera que esté saludable, aplica migraciones y siembra solo una base vacía. Requiere Docker Desktop en marcha. |
 | `pnpm db:status` | Muestra estado del servicio. |
 | `pnpm db:stop` | Detiene el contenedor y conserva el volumen. |
-| `pnpm db:migrate` | Aplica solo migraciones aún no registradas. |
-| `pnpm db:seed` | Carga datos ficticios una vez si la base no tiene actores. |
+| `pnpm db:migrate` | Inicia PostgreSQL en Docker y aplica migraciones aún no registradas. |
+| `pnpm db:seed` | Inicia PostgreSQL, aplica migraciones y carga datos ficticios una vez si la base está vacía. |
 | `pnpm db:backup` | Guarda una copia privada en `backups/`. |
 | `pnpm local:calendar:refresh` | Actualiza fechas de reservas ficticias que quedaron en el pasado. |
 | `pnpm test:integration` | Ejecuta las pruebas de integración existentes en una base temporal. No se ha ejecutado durante este cambio. |
@@ -170,7 +170,9 @@ Antes de importar, detén la instalación antigua y cierra cualquier API o clien
 pnpm db:import-legacy backups/buqfit-legacy-postgres.dump
 ```
 
-El importador comprueba que la lista de tablas del respaldo coincide con el esquema actual y que el destino está vacío. Conserva el catálogo `professional_qualification_rules` que mantiene la migración nueva, en vez de reemplazarlo por el catálogo archivado. También toma el bloqueo que comparten migraciones y semillas, impide temporalmente nuevas conexiones del rol de la API, exige que no haya otras conexiones abiertas y restaura en una transacción con las claves foráneas activas. Si detecta una diferencia o una sesión abierta, cancela y te indica qué cerrar o revisar. No borra ni reutiliza el volumen antiguo.
+El importador comprueba que la lista de tablas y sus bloques de datos del respaldo coinciden con el esquema actual y que el destino está vacío. Conserva el catálogo `professional_qualification_rules` que mantiene la migración nueva, en vez de reemplazarlo por el catálogo archivado. También toma el bloqueo que comparten migraciones, semillas y refresco del calendario, impide temporalmente nuevas conexiones del rol de la API, exige que no haya otras conexiones abiertas y restaura en una transacción con las claves foráneas activas. Compara los recuentos por tabla y valida las relaciones antes de confirmar la importación. Si detecta una diferencia o una sesión abierta, cancela y te indica qué cerrar o revisar. No borra ni reutiliza el volumen antiguo.
+
+El importador guarda un recibo local con la huella del archivo, la instancia PostgreSQL y los recuentos esperados. Si se interrumpe, vuelve a ejecutar `pnpm db:import-legacy` con exactamente el mismo archivo. Si los datos ya se restauraron y pasan las comprobaciones, confirma el recibo sin duplicarlos. Si la restauración no llegó a completarse, repite la carga de forma segura. Mientras el recibo siga pendiente, `pnpm db:start`, `pnpm db:seed` y el refresco del calendario se detienen para que no se mezclen datos ficticios con la recuperación.
 
 La copia histórica `backups/buqfit-legacy-postgres.dump` ya se importó en la base local activa. Conserva ese archivo hasta verificar la aplicación y crear una nueva copia con `pnpm db:backup`.
 

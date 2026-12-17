@@ -1,19 +1,85 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+const localServerEnvironmentKeys = new Set([
+  "DATABASE_URL",
+  "NODE_ENV",
+  "API_HOST",
+  "API_PORT",
+  "BUQFIT_DEV_PROFILES",
+  "BUQFIT_PAYMENT_MODE",
+  "SESSION_TTL_HOURS",
+  "APP_ORIGINS",
+]);
+
+function removeAdministrativeEnvironment(environment: NodeJS.ProcessEnv): void {
+  for (const key of [
+    "DATABASE_ADMIN_URL",
+    "POSTGRES_PASSWORD",
+    "BUQFIT_RUNTIME_PASSWORD",
+  ]) {
+    delete environment[key];
+  }
+}
+
+export function applyLocalEnvironment(
+  contents: string,
+  environment: NodeJS.ProcessEnv,
+): void {
+  removeAdministrativeEnvironment(environment);
+  const entries = contents.split(/\r?\n/).flatMap((line) => {
+    const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
+    return match ? [[match[1], match[2]] as const] : [];
+  });
+  const fileEnvironment = Object.fromEntries(entries);
+  const effectiveNodeEnv =
+    environment.NODE_ENV ?? fileEnvironment.NODE_ENV ?? "development";
+
+  for (const [key, rawValue] of entries) {
+    if (!localServerEnvironmentKeys.has(key)) continue;
+    if (key === "DATABASE_URL") {
+      if (effectiveNodeEnv !== "production") {
+        environment[key] = rawValue.replace(/^['"]|['"]$/g, "");
+      }
+      continue;
+    }
+    if (environment[key] === undefined) {
+      environment[key] = rawValue.replace(/^['"]|['"]$/g, "");
+    }
+  }
+}
+
 function loadLocalEnvironment(): void {
+  removeAdministrativeEnvironment(process.env);
   try {
     const contents = readFileSync(
       resolve(process.cwd(), ".env.docker.local"),
       "utf8",
     );
-    for (const line of contents.split(/\r?\n/)) {
-      const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
-      if (!match || process.env[match[1]] !== undefined) continue;
-      process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, "");
-    }
+    applyLocalEnvironment(contents, process.env);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+}
+
+export function assertDevelopmentDatabaseUrl(value: string): void {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("Development DATABASE_URL must be a valid PostgreSQL URL.");
+  }
+  const hostname = url.hostname.replace(/^\[|\]$/g, "");
+  if (
+    !["postgres:", "postgresql:"].includes(url.protocol) ||
+    !["127.0.0.1", "localhost", "::1"].includes(hostname) ||
+    url.username !== "buqfit_runtime" ||
+    url.pathname !== "/buqfit" ||
+    url.search
+  ) {
+    throw new Error(
+      "Development DATABASE_URL must use the local BuqFit runtime connection without query parameters.",
+    );
   }
 }
 
@@ -50,15 +116,7 @@ export function readServerConfig(): ServerConfig {
     throw new Error(
       "DATABASE_URL is missing. Run `pnpm db:start` to prepare local PostgreSQL.",
     );
-  const databaseHost = new URL(databaseUrl).hostname.replace(/^\[|\]$/g, "");
-  if (
-    nodeEnv !== "production" &&
-    !["127.0.0.1", "localhost", "::1"].includes(databaseHost)
-  ) {
-    throw new Error(
-      "Development DATABASE_URL must point to a loopback database.",
-    );
-  }
+  if (nodeEnv !== "production") assertDevelopmentDatabaseUrl(databaseUrl);
   const port = Number(process.env.API_PORT ?? 3001);
   const host = process.env.API_HOST ?? "127.0.0.1";
   if (

@@ -206,7 +206,7 @@ Antes de cambiar de rama, crear una rama o integrar cambios:
 1. Ejecuta `git status --short --branch` y revisa la rama actual y todos los cambios locales.
 2. No borres, restaures, sobrescribas, ocultes ni incluyas en un commit cambios preexistentes o ajenos a la tarea.
 3. Si el árbol de trabajo tiene cambios que no puedes separar con seguridad, conserva el estado y pide indicaciones antes de cambiar de rama.
-4. Comprueba que `staging` está actualizado. Cuando haya acceso al remoto y el usuario haya autorizado la operación de red, usa `git pull --ff-only origin staging`; nunca integres actualizaciones mediante un pull con merge implícito.
+4. Si el cambio de rama es seguro según los pasos 1 a 3, cambia a `staging` con `git switch staging`. Cuando haya acceso al remoto y el usuario haya autorizado la operación de red, ejecuta allí `git pull --ff-only origin staging`; nunca integres actualizaciones mediante un pull con merge implícito.
 5. Crea la rama de trabajo desde `staging`, por ejemplo con `git switch staging` y `git switch -c feature/12-login-google`.
 
 No hagas commits directamente en `main` ni en `staging`. Mantén cada commit centrado en la tarea y usa el formato Conventional Commits `<tipo>: <descripción>` en español o inglés, de forma consistente con el cambio. Tipos habituales: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf` y `ci`. Revisa el diff y ejecuta las comprobaciones pertinentes antes del commit. No incluyas secretos, archivos locales ignorados, copias de seguridad ni cambios ajenos.
