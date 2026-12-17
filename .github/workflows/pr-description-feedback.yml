@@ -11,7 +11,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: pr-description-feedback-${{ github.event.workflow_run.id }}
+  group: pr-description-feedback-${{ github.event.workflow_run.pull_requests[0].number }}
   cancel-in-progress: true
 
 jobs:
@@ -83,13 +83,13 @@ jobs:
             const missingSections = requiredSections.filter(
               (title) => !hasVisibleContent(title),
             );
-            const comments = await github.rest.issues.listComments({
+            const comments = await github.paginate(github.rest.issues.listComments, {
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: pullRequest.number,
               per_page: 100,
             });
-            const existingComment = comments.data.find((comment) =>
+            const existingComment = comments.find((comment) =>
               comment.user?.login === "github-actions[bot]" && comment.body?.includes(marker),
             );
 
