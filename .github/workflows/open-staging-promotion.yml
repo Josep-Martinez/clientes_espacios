@@ -1,0 +1,225 @@
+name: Crear promoción de staging a main
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: staging-promotion-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  open-promotion:
+    name: Crear o actualizar la PR de promoción
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Crear o actualizar la propuesta staging → main
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const base = "main";
+            const head = "staging";
+            const marker = "<!-- buqfit-staging-promotion -->";
+            const previousPromotions = await github.paginate(
+              github.rest.pulls.list,
+              {
+                owner,
+                repo,
+                state: "closed",
+                base,
+                head: `${owner}:${head}`,
+                per_page: 100,
+              },
+            );
+            const lastPromotion = previousPromotions
+              .filter(
+                (pullRequest) =>
+                  pullRequest.merged_at &&
+                  pullRequest.head.ref === head &&
+                  pullRequest.base.ref === base &&
+                  pullRequest.head.repo?.full_name.toLowerCase() === `${owner}/${repo}`.toLowerCase() &&
+                  pullRequest.base.repo?.full_name.toLowerCase() === `${owner}/${repo}`.toLowerCase(),
+              )
+              .sort((left, right) => new Date(right.merged_at) - new Date(left.merged_at))[0];
+            const comparisonBase = lastPromotion?.head.sha ?? base;
+            core.info(
+              lastPromotion
+                ? `La última promoción fue la PR #${lastPromotion.number}, con staging en ${comparisonBase}.`
+                : "No se encontró una promoción anterior. Se usará main como punto de partida.",
+            );
+            let comparison = await github.rest.repos.compareCommitsWithBasehead({
+              owner,
+              repo,
+              basehead: `${comparisonBase}...${head}`,
+              per_page: 100,
+            });
+            const commits = [...(comparison.data.commits ?? [])];
+            let nextPage = comparison.headers.link?.match(/<([^>]+)>;\s*rel="next"/);
+            while (nextPage) {
+              comparison = await github.request(nextPage[1]);
+              commits.push(...(comparison.data.commits ?? []));
+              nextPage = comparison.headers.link?.match(/<([^>]+)>;\s*rel="next"/);
+            }
+
+            if (commits.length === 0) {
+              core.info("No hay commits nuevos en staging desde la última promoción.");
+              return;
+            }
+
+            const includedPullRequests = new Map();
+            for (const commit of commits) {
+              const associated = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                owner,
+                repo,
+                commit_sha: commit.sha,
+                per_page: 100,
+              });
+
+              for (const pullRequest of associated.data) {
+                if (
+                  pullRequest.base.ref === "staging" &&
+                  pullRequest.base.repo.full_name.toLowerCase() === `${owner}/${repo}`.toLowerCase() &&
+                  pullRequest.merged_at
+                ) {
+                  includedPullRequests.set(pullRequest.number, pullRequest);
+                }
+              }
+            }
+
+            const summaries = [...includedPullRequests.values()]
+              .sort((left, right) => new Date(left.merged_at) - new Date(right.merged_at))
+              .map((pullRequest) => {
+                const cleanBody = (pullRequest.body ?? "")
+                  .replace(/<!-- [\s\S]*? -->/g, "")
+                  .replace(/<!-- [\s\S]*?-->/g, "")
+                  .trim();
+                const sections = cleanBody.split(/^##\s+/m).slice(1);
+                const description = sections.find((section) =>
+                  section.split(/\r?\n/, 1)[0].trim().toLocaleLowerCase("es") === "descripción",
+                );
+                const summary = (description
+                  ? description.split(/\r?\n/).slice(1).join("\n").trim()
+                  : cleanBody) || "La PR de origen no incluía una descripción visible.";
+                const safeSummary = summary
+                  .replace(/@(?=[\w-])/g, "＠")
+                  .slice(0, 2500);
+                const quotedSummary = safeSummary
+                  .split(/\r?\n/)
+                  .map((line) => `> ${line}`)
+                  .join("\n");
+                const safeTitle = pullRequest.title
+                  .replace(/@(?=[\w-])/g, "＠")
+                  .replace(/[\r\n]/g, " ");
+
+                return `### PR #${pullRequest.number} — ${safeTitle}\n\nOrigen: ${pullRequest.html_url}\n\n${quotedSummary}`;
+              });
+
+            const pullRequestDescriptions = summaries.length > 0
+              ? summaries.join("\n\n")
+              : "No se encontraron PR de trabajo asociadas. Se incluye el resumen de cada commit más abajo.";
+            const commitSummaries = commits
+              .map((commit) => {
+                const subject = commit.commit.message
+                  .split(/\r?\n/, 1)[0]
+                  .replace(/[\r\n]/g, " ")
+                  .slice(0, 180);
+                return `- \`${commit.sha.slice(0, 7)}\` ${subject}`;
+              })
+              .join("\n");
+            const body = [
+              marker,
+              "## Descripción",
+              "",
+              "Esta propuesta promociona a `main` los cambios ya integrados y comprobados en `staging`. `main` es la rama estable de producción y `staging` es la rama permanente de integración.",
+              "",
+              "### Descripciones de las PR incluidas",
+              "",
+              pullRequestDescriptions,
+              "",
+              "### Commits incluidos desde la última promoción",
+              "",
+              commitSummaries,
+              "",
+              "## Cómo se ha probado",
+              "",
+              "Los checks requeridos de calidad se ejecutan sobre el commit de `staging` y deben aparecer en verde para esta propuesta. La promoción no se combina ni se despliega automáticamente. Antes de integrar, una persona distinta del autor debe aprobar el cambio conforme a la protección de `main`.",
+            ].join("\n");
+            const title = `chore: promocionar staging a main (${commits.length} commits)`;
+            const defaultReviewers = [
+              "albitadubon",
+              "arturogonzalezdolz",
+              "kotoro506",
+              "Josep-Martinez",
+            ];
+            async function requestAvailableReviewers(pullNumber) {
+              const { data: pullRequest } = await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: pullNumber,
+              });
+              const author = pullRequest.user.login.toLowerCase();
+              const existingReviewers = new Set(
+                (pullRequest.requested_reviewers ?? []).map(({ login }) => login.toLowerCase()),
+              );
+              const reviewersToRequest = defaultReviewers.filter(
+                (reviewer) => reviewer.toLowerCase() !== author && !existingReviewers.has(reviewer.toLowerCase()),
+              );
+
+              if (reviewersToRequest.length > 0) {
+                await github.rest.pulls.requestReviewers({
+                  owner,
+                  repo,
+                  pull_number: pullNumber,
+                  reviewers: reviewersToRequest,
+                });
+                core.info(`Revisión solicitada para la PR #${pullNumber} a: ${reviewersToRequest.join(", ")}.`);
+              }
+            }
+
+            const existing = await github.rest.pulls.list({
+              owner,
+              repo,
+              state: "open",
+              base,
+              head: `${owner}:${head}`,
+              per_page: 100,
+            });
+            const promotion = existing.data[0];
+
+            if (promotion && !promotion.body?.includes(marker)) {
+              core.warning(`Ya existe la PR #${promotion.number} de staging a main y no la creó esta automatización. Se conserva sin cambios.`);
+              return;
+            }
+
+            if (promotion) {
+              await github.rest.pulls.update({
+                owner,
+                repo,
+                pull_number: promotion.number,
+                title,
+                body,
+              });
+              await requestAvailableReviewers(promotion.number);
+              core.notice(`Actualizada la PR de promoción #${promotion.number}.`);
+              return;
+            }
+
+            const created = await github.rest.pulls.create({
+              owner,
+              repo,
+              title,
+              head,
+              base,
+              body,
+              draft: true,
+            });
+            await requestAvailableReviewers(created.data.number);
+            core.notice(`Creada como borrador la PR de promoción #${created.data.number}.`);
