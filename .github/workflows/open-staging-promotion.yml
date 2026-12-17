@@ -95,18 +95,31 @@ jobs:
                 return `### PR #${pullRequest.number} — ${safeTitle}\n\nOrigen: ${pullRequest.html_url}\n\n${quotedSummary}`;
               });
 
-            const changes = summaries.length > 0
+            const pullRequestDescriptions = summaries.length > 0
               ? summaries.join("\n\n")
-              : commits.map((commit) => `- ${commit.commit.message.split(/\r?\n/, 1)[0]} (${commit.sha.slice(0, 7)})`).join("\n");
+              : "No se encontraron PR de trabajo asociadas. Se incluye el resumen de cada commit más abajo.";
+            const commitSummaries = commits
+              .map((commit) => {
+                const subject = commit.commit.message
+                  .split(/\r?\n/, 1)[0]
+                  .replace(/[\r\n]/g, " ")
+                  .slice(0, 180);
+                return `- \`${commit.sha.slice(0, 7)}\` ${subject}`;
+              })
+              .join("\n");
             const body = [
               marker,
               "## Descripción",
               "",
               "Esta propuesta promociona a `main` los cambios ya integrados y comprobados en `staging`. `main` es la rama estable de producción y `staging` es la rama permanente de integración.",
               "",
-              "### Cambios incluidos desde la última promoción",
+              "### Descripciones de las PR incluidas",
               "",
-              changes,
+              pullRequestDescriptions,
+              "",
+              "### Commits incluidos desde la última promoción",
+              "",
+              commitSummaries,
               "",
               "## Cómo se ha probado",
               "",
