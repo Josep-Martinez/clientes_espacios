@@ -22,6 +22,10 @@ import {
 } from "./lib/localDatabase.mjs";
 import { withDatabaseLifecycleLock } from "./lib/databaseLocks.mjs";
 import {
+  ProcessCancelledError,
+  waitForChildClose,
+} from "./lib/processCancellation.mjs";
+import {
   assertComposeDatabaseMatches,
   composeEnvironment,
 } from "./lib/localComposeDatabase.mjs";
@@ -311,6 +315,14 @@ async function runRestore(
     let stderr = "";
     let stdout = "";
     let pendingLineParts = [];
+    let streamError;
+    const archiveStream = createReadStream(archivePath);
+    const archiveStreamClosed = new Promise((resolve) => {
+      archiveStream.once("close", resolve);
+    });
+    const childCompletion = waitForChildClose(child, {
+      onCancel: () => archiveStream.destroy(),
+    });
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk) => {
       stderr += chunk;
@@ -339,44 +351,52 @@ async function runRestore(
         }
       });
     }
-    child.on("error", rejectPromise);
     child.stdin.on("error", (error) => {
       if (error?.code === "EPIPE") return;
-      child.kill();
-      rejectPromise(
-        new Error("No se pudo enviar la copia al restaurador PostgreSQL."),
+      streamError = new Error(
+        "No se pudo enviar la copia al restaurador PostgreSQL.",
       );
+      child.kill("SIGTERM");
     });
-    child.on("close", (code) => {
-      if (pendingLineParts.length > 0 && onStdoutLine) {
-        onStdoutLine(pendingLineParts.join(""));
-      }
-      if (code === 0) resolvePromise(stdout);
-      else {
-        const categories = [
-          ["permisos", /permission denied|must be superuser/i],
-          ["duplicados", /duplicate key/i],
-          ["clave foránea", /foreign key|violates foreign key constraint/i],
-          ["objeto de esquema ausente", /does not exist/i],
-          [
-            "versión o formato de archivo",
-            /unsupported version|not a valid archive/i,
-          ],
-        ];
-        const category =
-          categories.find(([, pattern]) => pattern.test(stderr))?.[0] ??
-          "error de restauración PostgreSQL";
-        rejectPromise(
-          new Error(
-            `La copia no se pudo validar/restaurar (${category}). No se muestran datos del respaldo.`,
-          ),
-        );
-      }
-    });
-    createReadStream(archivePath)
+    childCompletion
+      .then(async ({ code }) => {
+        archiveStream.destroy();
+        await archiveStreamClosed;
+        if (pendingLineParts.length > 0 && onStdoutLine) {
+          onStdoutLine(pendingLineParts.join(""));
+        }
+        if (streamError) throw streamError;
+        if (code === 0) resolvePromise(stdout);
+        else {
+          const categories = [
+            ["permisos", /permission denied|must be superuser/i],
+            ["duplicados", /duplicate key/i],
+            ["clave foránea", /foreign key|violates foreign key constraint/i],
+            ["objeto de esquema ausente", /does not exist/i],
+            [
+              "versión o formato de archivo",
+              /unsupported version|not a valid archive/i,
+            ],
+          ];
+          const category =
+            categories.find(([, pattern]) => pattern.test(stderr))?.[0] ??
+            "error de restauración PostgreSQL";
+          rejectPromise(
+            new Error(
+              `La copia no se pudo validar/restaurar (${category}). No se muestran datos del respaldo.`,
+            ),
+          );
+        }
+      })
+      .catch(async (error) => {
+        archiveStream.destroy();
+        await archiveStreamClosed;
+        rejectPromise(error);
+      });
+    archiveStream
       .on("error", () => {
-        child.kill();
-        rejectPromise(new Error("No se pudo leer la copia desde el disco."));
+        streamError = new Error("No se pudo leer la copia desde el disco.");
+        child.kill("SIGTERM");
       })
       .pipe(child.stdin);
   });
@@ -751,8 +771,13 @@ try {
       "Comando desconocido. Usa start, stop, migrate, seed, status, backup o import-legacy.",
     );
 } catch (error) {
-  process.stderr.write(
-    `${error instanceof Error ? error.message : "Error inesperado en PostgreSQL local."}\n`,
-  );
-  process.exitCode = 1;
+  if (error instanceof ProcessCancelledError) {
+    process.stderr.write(`Importación cancelada por ${error.signal}.\n`);
+    process.exitCode = error.exitCode;
+  } else {
+    process.stderr.write(
+      `${error instanceof Error ? error.message : "Error inesperado en PostgreSQL local."}\n`,
+    );
+    process.exitCode = 1;
+  }
 }
