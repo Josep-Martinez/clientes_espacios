@@ -39,6 +39,27 @@ try {
   // No API is listening yet; start the normal local server below.
 }
 
+async function isBuqFitWebAvailable() {
+  const webUrl = `http://127.0.0.1:${process.env.VITE_PORT ?? 5173}/`;
+  const response = await fetch(webUrl, {
+    signal: AbortSignal.timeout(500),
+  });
+  if (!response.ok) return false;
+  const html = await response.text();
+  return html.includes("BuqFit") && html.includes("/src/main.tsx");
+}
+
+try {
+  if (await isBuqFitWebAvailable()) {
+    process.stderr.write(
+      `Ya hay una web BuqFit en 127.0.0.1:${process.env.VITE_PORT ?? 5173}. Detén ese proceso y vuelve a ejecutar pnpm dev para asegurar que la web use la API recién iniciada.\n`,
+    );
+    process.exit(1);
+  }
+} catch {
+  // No BuqFit web server is listening yet; start Vite below.
+}
+
 process.stdout.write("Actualizando reservas demo del calendario local…\n");
 const calendarRefresh = spawnSync(
   pnpmCommand,
@@ -59,31 +80,7 @@ if (calendarRefresh.status !== 0) {
   process.exit(calendarRefresh.status ?? 1);
 }
 
-async function isBuqFitWebAvailable() {
-  const webUrl = `http://127.0.0.1:${process.env.VITE_PORT ?? 5173}/`;
-  const response = await fetch(webUrl, {
-    signal: AbortSignal.timeout(500),
-  });
-  if (!response.ok) return false;
-  const html = await response.text();
-  return html.includes("BuqFit") && html.includes("/src/main.tsx");
-}
-
-let reuseWeb = false;
-try {
-  reuseWeb = await isBuqFitWebAvailable();
-} catch {
-  // No BuqFit web server is listening yet; start Vite below.
-}
-
-if (reuseWeb) {
-  process.stdout.write(
-    `BuqFit web ya disponible en 127.0.0.1:${process.env.VITE_PORT ?? 5173}; se reutiliza.\n`,
-  );
-}
-
-const scripts = ["dev:api", ...(reuseWeb ? [] : ["dev:web"])];
-if (scripts.length === 0) process.exit(0);
+const scripts = ["dev:api", "dev:web"];
 
 const apiEnvironment = { ...process.env };
 for (const key of [

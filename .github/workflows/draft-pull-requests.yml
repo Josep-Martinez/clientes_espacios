@@ -1,0 +1,44 @@
+name: Crear pull requests como borrador
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: draft-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  convert-to-draft:
+    name: Convertir a borrador
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Convertir el PR recién abierto a borrador
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pullRequestId = context.payload.pull_request.node_id;
+            const result = await github.graphql(
+              `mutation ConvertPullRequestToDraft($pullRequestId: ID!) {
+                convertPullRequestToDraft(input: { pullRequestId: $pullRequestId }) {
+                  pullRequest {
+                    number
+                    isDraft
+                  }
+                }
+              }`,
+              { pullRequestId },
+            );
+
+            const pullRequest = result.convertPullRequestToDraft.pullRequest;
+            if (!pullRequest.isDraft) {
+              core.setFailed(`No se pudo convertir el PR #${pullRequest.number} a borrador.`);
+              return;
+            }
+
+            core.info(`El PR #${pullRequest.number} se ha convertido a borrador.`);

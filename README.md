@@ -25,7 +25,7 @@ docker info
 
 ## Primer arranque
 
-Si necesitas conservar datos de una instalación antigua de Supabase, expórtalos e impórtalos antes del primer `pnpm dev`. Sigue la sección [Importar datos de una instalación antigua](docs/guia-buqfit-desarrollo-para-principiantes.md#importar-datos-de-una-instalacion-antigua). La configuración actual de BuqFit no incluye Supabase.
+Si necesitas conservar datos de una instalación antigua de Supabase, expórtalos e impórtalos antes del primer `pnpm dev`. Sigue la sección [Importar datos de una instalación antigua](docs/guia-buqfit-desarrollo-para-principiantes.md#importar-datos-de-una-instalación-antigua). La configuración actual de BuqFit no incluye Supabase.
 
 Desde la carpeta del proyecto:
 

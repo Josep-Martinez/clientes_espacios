@@ -158,24 +158,39 @@ test(
       await pool.end();
     });
 
-    await t.test("el rol runtime conserva privilegios mínimos", async () => {
-      const { rows } = await pool.query(`
-        SELECT rolname,rolsuper,rolcreatedb,rolcreaterole,
+    await t.test(
+      "el rol temporal copia solo permisos mínimos del runtime",
+      async () => {
+        const { rows } = await pool.query(`
+        SELECT session_role.rolname,session_role.rolsuper,
+               session_role.rolcreatedb,session_role.rolcreaterole,
+               runtime_role.rolsuper AS runtime_rolsuper,
+               runtime_role.rolcreatedb AS runtime_rolcreatedb,
+               runtime_role.rolcreaterole AS runtime_rolcreaterole,
+               pg_has_role(current_user,'buqfit_runtime','MEMBER') AS has_runtime_membership,
                has_column_privilege(current_user,'buqfit.actors','display_name','UPDATE') AS can_update_display_name,
                has_column_privilege(current_user,'buqfit.actors','is_demo','UPDATE') AS can_update_demo_flag,
                has_table_privilege(current_user,'buqfit.actors','DELETE') AS can_delete_actors,
                has_table_privilege(current_user,'buqfit.orders','DELETE') AS can_delete_orders
-          FROM pg_roles WHERE rolname=current_user
+          FROM pg_roles AS session_role
+          CROSS JOIN pg_roles AS runtime_role
+         WHERE session_role.rolname=current_user
+           AND runtime_role.rolname='buqfit_runtime'
       `);
-      assert.equal(rows[0]?.rolname, "buqfit_runtime");
-      assert.equal(rows[0]?.rolsuper, false);
-      assert.equal(rows[0]?.rolcreatedb, false);
-      assert.equal(rows[0]?.rolcreaterole, false);
-      assert.equal(rows[0]?.can_update_display_name, true);
-      assert.equal(rows[0]?.can_update_demo_flag, false);
-      assert.equal(rows[0]?.can_delete_actors, false);
-      assert.equal(rows[0]?.can_delete_orders, false);
-    });
+        assert.match(rows[0]?.rolname ?? "", /^buqfit_test_/);
+        assert.equal(rows[0]?.has_runtime_membership, false);
+        assert.equal(rows[0]?.rolsuper, false);
+        assert.equal(rows[0]?.rolcreatedb, false);
+        assert.equal(rows[0]?.rolcreaterole, false);
+        assert.equal(rows[0]?.runtime_rolsuper, false);
+        assert.equal(rows[0]?.runtime_rolcreatedb, false);
+        assert.equal(rows[0]?.runtime_rolcreaterole, false);
+        assert.equal(rows[0]?.can_update_display_name, true);
+        assert.equal(rows[0]?.can_update_demo_flag, false);
+        assert.equal(rows[0]?.can_delete_actors, false);
+        assert.equal(rows[0]?.can_delete_orders, false);
+      },
+    );
 
     await t.test(
       "visitante explora y las mutaciones requieren CSRF",

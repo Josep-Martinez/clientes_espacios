@@ -27,24 +27,32 @@ export function applyLocalEnvironment(
   environment: NodeJS.ProcessEnv,
 ): void {
   removeAdministrativeEnvironment(environment);
-  const entries = contents.split(/\r?\n/).flatMap((line) => {
-    const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
-    return match ? [[match[1], match[2]] as const] : [];
-  });
-  const fileEnvironment = Object.fromEntries(entries);
+  const fileEnvironment = Object.fromEntries(
+    contents.split(/\r?\n/).flatMap((line) => {
+      const match = line.match(/^([A-Z0-9_]+)=(.*)$/);
+      if (!match) return [];
+      const [, key, rawValue] = match;
+      const quote = rawValue[0];
+      const value =
+        (quote === "'" || quote === '"') && rawValue.endsWith(quote)
+          ? rawValue.slice(1, -1)
+          : rawValue;
+      return [[key, value] as const];
+    }),
+  );
   const effectiveNodeEnv =
     environment.NODE_ENV ?? fileEnvironment.NODE_ENV ?? "development";
 
-  for (const [key, rawValue] of entries) {
+  for (const [key, value] of Object.entries(fileEnvironment)) {
     if (!localServerEnvironmentKeys.has(key)) continue;
     if (key === "DATABASE_URL") {
       if (effectiveNodeEnv !== "production") {
-        environment[key] = rawValue.replace(/^['"]|['"]$/g, "");
+        environment[key] = value;
       }
       continue;
     }
     if (environment[key] === undefined) {
-      environment[key] = rawValue.replace(/^['"]|['"]$/g, "");
+      environment[key] = value;
     }
   }
 }

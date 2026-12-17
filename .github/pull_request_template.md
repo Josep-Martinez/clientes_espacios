@@ -1,6 +1,8 @@
 ## Descripción
 
-<!-- Completa esta sección con contenido visible. El check de CI la requiere.
+<!-- El workflow convierte automáticamente a borrador los PR recién abiertos como listos.
+Márcalo listo para revisión cuando esté preparado.
+Completa esta sección con contenido visible. El check de CI la requiere.
 Resume el cambio y su propósito con contenido concreto.
 Puedes incluir los subtítulos «Cambios» y «Motivo» si ayudan a explicar el alcance.
 -->

@@ -79,6 +79,8 @@ pnpm dev
 
 Si una API BuqFit ya responde en el puerto `3001`, el lanzador se detiene y te pide cerrarla primero. Así no reutiliza un proceso que quizá siga conectado a una base anterior. Pulsa `Ctrl+C` en la terminal de esa API y luego vuelve a ejecutar `pnpm dev`.
 
+También se detiene si ya hay una web BuqFit en el puerto `5173`. Vite guarda la dirección del proxy de la API al arrancar; cierra la terminal de esa web con `Ctrl+C` y vuelve a ejecutar `pnpm dev` para iniciar juntas la API y la web.
+
 Para el uso diario basta con:
 
 ```bash
@@ -148,13 +150,21 @@ Al arrancar por primera vez, el script genera `.env.docker.local` con contraseñ
 
 ## 7. Migraciones y conservación de datos
 
-Una migración es un archivo SQL pequeño que cambia tablas. Las migraciones nuevas van en `db/migrations/` y se aplican con `pnpm db:migrate`. El sistema registra el nombre y la huella SHA-256 de cada archivo en `public.buqfit_schema_migrations`. Si una migración aplicada cambia, el comando se detiene: añade otro archivo en lugar de editarla. Actualiza los tipos mantenidos en `server/database-types.ts` cuando cambie el esquema y ejecuta `pnpm typecheck`. No hay generador de tipos de Supabase en este repositorio.
+Una migración es un archivo SQL pequeño que cambia tablas. Las migraciones nuevas van en `db/migrations/` y se aplican con `pnpm db:migrate`. El sistema registra el nombre y la huella SHA-256 de cada archivo en `public.buqfit_schema_migrations`. Si una migración aplicada cambia, el comando se detiene: añade otro archivo en lugar de editarla. Actualiza los tipos mantenidos en `src/types/database.types.ts` cuando cambie el esquema; `server/database-types.ts` deriva de ese archivo. Ejecuta `pnpm typecheck`. No hay generador de tipos de Supabase en este repositorio.
 
 ### Importar datos de una instalación antigua
 
 BuqFit ya no incluye el CLI, los servicios ni las dependencias de Supabase. Esta exportación solo es necesaria si aún conservas una instalación local antigua y quieres llevar sus datos a una copia nueva del proyecto. El archivo debe ser un respaldo PostgreSQL personalizado, de solo datos y del esquema `buqfit`, que es el formato que acepta el importador.
 
-En el checkout antiguo, arranca su PostgreSQL local y confirma que usa el puerto `55432` indicado en `supabase/config.toml`. Asegúrate de que otra base local no esté usando ese puerto. Desde la carpeta antigua, ejecuta:
+En macOS, instala el cliente PostgreSQL 17 si todavía no tienes `pg_dump`. La fórmula oficial de Homebrew es `libpq@17` y no enlaza sus comandos automáticamente, así que añade su carpeta al `PATH` de esta terminal y confirma la versión:
+
+```bash
+brew install libpq@17
+export PATH="$(brew --prefix libpq@17)/bin:$PATH"
+pg_dump --version
+```
+
+Consulta la [fórmula oficial `libpq@17`](https://formulae.brew.sh/formula/libpq%4017) si Homebrew muestra un error. En el checkout antiguo, arranca su PostgreSQL local y confirma que usa el puerto `55432` indicado en `supabase/config.toml`. Asegúrate de que otra base local no esté usando ese puerto. Detén la web antigua, la API, los workers y cualquier tarea programada que escriba en esa base. Mantén PostgreSQL encendido para crear el respaldo y no vuelvas a permitir escrituras en el origen hasta verificar la importación y decidir el cambio al destino nuevo. Desde la carpeta antigua, ejecuta:
 
 ```bash
 mkdir -p backups
@@ -164,15 +174,15 @@ pg_dump --host=127.0.0.1 --port=55432 --username=postgres --dbname=postgres --fo
 
 `pg_dump` pedirá la contraseña en la terminal. Usa el cliente PostgreSQL 17 y no escribas la contraseña directamente en el comando. Copia el archivo `backups/buqfit-legacy-postgres.dump` a la carpeta `backups/` del checkout actual. El respaldo puede contener datos personales, así que no lo compartas ni lo añadas a Git.
 
-Antes de importar, detén la instalación antigua y cierra cualquier API o cliente PostgreSQL conectado al nuevo destino. En el checkout actual, ejecuta la importación antes de `pnpm db:start` o `pnpm dev`, porque el arranque normal puede cargar datos ficticios en una base vacía:
+Tras terminar el volcado, mantén detenidos los procesos que escribían en la instalación antigua: `pg_dump` captura una instantánea coherente, pero escrituras posteriores en el origen no aparecerían en ese archivo. Conserva el PostgreSQL antiguo encendido y sin escrituras hasta confirmar que los datos del destino están completos y decidir el cambio definitivo. En el checkout actual, cierra cualquier API o cliente PostgreSQL conectado al destino y ejecuta la importación antes de `pnpm db:start` o `pnpm dev`, porque el arranque normal puede cargar datos ficticios en una base vacía:
 
 ```bash
 pnpm db:import-legacy backups/buqfit-legacy-postgres.dump
 ```
 
-El importador comprueba que la lista de tablas y sus bloques de datos del respaldo coinciden con el esquema actual y que el destino está vacío. Conserva el catálogo `professional_qualification_rules` que mantiene la migración nueva, en vez de reemplazarlo por el catálogo archivado. También toma el bloqueo que comparten migraciones, semillas y refresco del calendario, impide temporalmente nuevas conexiones del rol de la API, exige que no haya otras conexiones abiertas y restaura en una transacción con las claves foráneas activas. Compara los recuentos por tabla y valida las relaciones antes de confirmar la importación. Si detecta una diferencia o una sesión abierta, cancela y te indica qué cerrar o revisar. No borra ni reutiliza el volumen antiguo.
+El importador primero copia el archivo a una carpeta temporal privada y hace todas las comprobaciones y la restauración desde esa misma copia; así, reemplazar el archivo original durante la operación no cambia los datos que se importan. Comprueba que la lista de tablas y sus bloques de datos coinciden con el esquema actual y que el destino está vacío. Conserva el catálogo `professional_qualification_rules` que mantiene la migración nueva, en vez de reemplazarlo por el catálogo archivado. También toma el bloqueo que comparten migraciones, semillas y refresco del calendario, impide temporalmente nuevas conexiones del rol de la API, exige que no haya otras conexiones abiertas y restaura en una transacción con las claves foráneas activas. Compara los recuentos por tabla y valida las relaciones antes de confirmar la importación. Si detecta una diferencia o una sesión abierta, cancela y te indica qué cerrar o revisar. No borra ni reutiliza el volumen antiguo.
 
-El importador guarda un recibo local con la huella del archivo, la instancia PostgreSQL y los recuentos esperados. Si se interrumpe, vuelve a ejecutar `pnpm db:import-legacy` con exactamente el mismo archivo. Si los datos ya se restauraron y pasan las comprobaciones, confirma el recibo sin duplicarlos. Si la restauración no llegó a completarse, repite la carga de forma segura. Mientras el recibo siga pendiente, `pnpm db:start`, `pnpm db:seed` y el refresco del calendario se detienen para que no se mezclen datos ficticios con la recuperación.
+El importador guarda un recibo local con la huella del archivo, la instancia PostgreSQL y los recuentos esperados. Si se interrumpe, vuelve a ejecutar `pnpm db:import-legacy` con exactamente el mismo archivo. Si los datos ya se restauraron y pasan las comprobaciones, confirma el recibo sin duplicarlos. Si la restauración no llegó a completarse, repite la carga de forma segura. Mientras el recibo siga pendiente, `pnpm db:start`, `pnpm db:migrate`, `pnpm db:seed`, el arranque directo de la API y el refresco del calendario se detienen para que no se mezclen datos ficticios con la recuperación.
 
 La copia histórica `backups/buqfit-legacy-postgres.dump` ya se importó en la base local activa. Conserva ese archivo hasta verificar la aplicación y crear una nueva copia con `pnpm db:backup`.
 

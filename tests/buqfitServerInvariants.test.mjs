@@ -93,6 +93,50 @@ describe("BuqFit local date and time invariants", () => {
     );
   });
 
+  it("normalizes quoted NODE_ENV before choosing the database URL", () => {
+    const productionDatabaseUrl = makeDatabaseUrl({
+      password: "prod",
+      host: "db.example",
+      port: "5432",
+    });
+    const environment = { DATABASE_URL: productionDatabaseUrl };
+
+    applyLocalEnvironment(
+      [
+        'NODE_ENV="production"',
+        `DATABASE_URL=${makeDatabaseUrl({ password: "local" })}`,
+      ].join("\n"),
+      environment,
+    );
+
+    assert.equal(environment.NODE_ENV, "production");
+    assert.equal(environment.DATABASE_URL, productionDatabaseUrl);
+  });
+
+  it("uses the last duplicate environment-file entry consistently", () => {
+    const productionDatabaseUrl = makeDatabaseUrl({
+      password: "prod",
+      host: "db.example",
+      port: "5432",
+    });
+    const environment = { DATABASE_URL: productionDatabaseUrl };
+
+    applyLocalEnvironment(
+      [
+        "NODE_ENV=development",
+        "NODE_ENV='production'",
+        "API_PORT=3001",
+        "API_PORT=4000",
+        `DATABASE_URL=${makeDatabaseUrl({ password: "local" })}`,
+      ].join("\n"),
+      environment,
+    );
+
+    assert.equal(environment.NODE_ENV, "production");
+    assert.equal(environment.API_PORT, "4000");
+    assert.equal(environment.DATABASE_URL, productionDatabaseUrl);
+  });
+
   it("rejects calendar dates that PostgreSQL would otherwise reject later", () => {
     assert.equal(isDateKey("2026-02-28"), true);
     assert.equal(isDateKey("2026-02-30"), false);
