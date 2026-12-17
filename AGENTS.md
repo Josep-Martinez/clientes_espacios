@@ -228,6 +228,7 @@ GitHub usa `staging` como rama predeterminada. El workflow valida que los PR sol
 ### Formato obligatorio de la descripción del pull request
 
 - Usa `.github/pull_request_template.md` y conserva las secciones `## Descripción` y `## Cómo se ha probado`. El check de GitHub Actions exige que ambas incluyan contenido visible. Los comentarios HTML y los títulos vacíos no cuentan.
+- Si falta contenido visible, `.github/workflows/pr-description-feedback.yml` publica o actualiza un comentario explicando qué sección falta cuando termina el workflow de validaciones. Lo elimina cuando la descripción ya cumple el requisito.
 - En `Descripción`, resume qué cambia, por qué se hace y el efecto relevante. Añade decisiones o riesgos si ayudan a entender el alcance.
 - En `Cómo se ha probado`, enumera los comandos realmente ejecutados y su resultado. Si no se ejecutaron pruebas o comprobaciones, dilo con claridad y explica qué queda pendiente.
 - No afirmes que una validación pasó si no se ejecutó. No presentes como pasado un check de GitHub Actions que todavía esté pendiente.

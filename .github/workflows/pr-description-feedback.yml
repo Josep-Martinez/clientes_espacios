@@ -1,0 +1,130 @@
+name: Ayuda para completar la descripción del PR
+
+on:
+  workflow_run:
+    workflows: ["Validaciones de BuqFit"]
+    types: [completed]
+
+permissions:
+  actions: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: pr-description-feedback-${{ github.event.workflow_run.id }}
+  cancel-in-progress: true
+
+jobs:
+  description-feedback:
+    name: Comentar secciones pendientes
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Explicar el check de descripción
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = "<!-- buqfit-pr-description-feedback -->";
+            const workflowRun = context.payload.workflow_run;
+            const linkedPullRequest = (workflowRun.pull_requests ?? []).find((pullRequest) =>
+              pullRequest.base.repo.id === context.payload.repository.id,
+            );
+
+            if (!linkedPullRequest) {
+              core.info("No hay una pull request del repositorio asociada a esta ejecución.");
+              return;
+            }
+
+            const jobs = await github.rest.actions.listJobsForWorkflowRun({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: workflowRun.id,
+              per_page: 100,
+            });
+            const descriptionJob = jobs.data.jobs.find(
+              (job) => job.name === "Validar descripción del PR",
+            );
+
+            if (!descriptionJob) {
+              core.info("La ejecución no contiene el check de descripción del PR.");
+              return;
+            }
+
+            const pullResponse = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: linkedPullRequest.number,
+            });
+            const pullRequest = pullResponse.data;
+            const body = (pullRequest.body ?? "")
+              .replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+            const sections = body.split(/^##\s+/m).slice(1);
+            const requiredSections = ["Descripción", "Cómo se ha probado"];
+
+            function hasVisibleContent(title) {
+              const section = sections.find((candidate) => {
+                const heading = candidate.split(/\r?\n/, 1)[0].trim();
+                return heading.toLocaleLowerCase("es") === title.toLocaleLowerCase("es");
+              });
+              if (!section) return false;
+
+              const content = section.split(/\r?\n/).slice(1)
+                .filter((line) => !/^\s*#+(?:\s|$)/.test(line))
+                .map((line) => line
+                  .replace(/^\s*[-*+]\s*\[[ xX]\]\s*/, "")
+                  .replace(/^\s*[-*+]\s*/, "")
+                  .trim())
+                .filter(Boolean)
+                .join(" ");
+              return /[\p{L}\p{N}]/u.test(content);
+            }
+
+            const missingSections = requiredSections.filter(
+              (title) => !hasVisibleContent(title),
+            );
+            const comments = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pullRequest.number,
+              per_page: 100,
+            });
+            const existingComment = comments.data.find((comment) =>
+              comment.user?.login === "github-actions[bot]" && comment.body?.includes(marker),
+            );
+
+            if (missingSections.length > 0) {
+              const commentBody = [
+                marker,
+                "### El check `Rellenar descripción del PR` necesita cambios",
+                "",
+                "Falta contenido visible en estas secciones:",
+                ...missingSections.map((section) => `- **${section}**`),
+                "",
+                "Completa esos apartados en la descripción del PR. El check volverá a ejecutarse cuando la edites.",
+              ].join("\n");
+
+              if (existingComment) {
+                if (existingComment.body !== commentBody) {
+                  await github.rest.issues.updateComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    comment_id: existingComment.id,
+                    body: commentBody,
+                  });
+                }
+              } else {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: pullRequest.number,
+                  body: commentBody,
+                });
+              }
+            } else if (existingComment) {
+              await github.rest.issues.deleteComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existingComment.id,
+              });
+            }
