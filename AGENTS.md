@@ -183,14 +183,13 @@ Troubleshoot failures: check test isolation → verify mocks → fix implementat
 
 ### Ramas permanentes
 
-- `main` contiene la versión estable.
-- `staging` es la rama permanente de integración. Todo cambio llega primero a `staging`.
-- `staging` es un nombre de rama Git. Por sí sola no crea un entorno web ni una base de datos de pruebas.
-- No crear ramas para promocionar `staging` a `main`.
+- `main` es la única rama permanente y contiene la versión estable.
+- Las ramas de trabajo se integran directamente en `main` mediante pull request.
+- Un entorno de pruebas desplegado, si se añade en el futuro, es independiente de las ramas Git y debe usar configuración y datos separados de producción.
 
 ### Ramas de trabajo
 
-Crea una rama temporal por tarea y parte siempre de la versión actualizada de `staging`. Usa minúsculas y guiones:
+Crea una rama temporal por tarea y parte siempre de la versión actualizada de `main`. Usa minúsculas y guiones:
 
 | Prefijo | Uso | Ejemplo |
 | --- | --- | --- |
@@ -206,27 +205,27 @@ Antes de cambiar de rama, crear una rama o integrar cambios:
 1. Ejecuta `git status --short --branch` y revisa la rama actual y todos los cambios locales.
 2. No borres, restaures, sobrescribas, ocultes ni incluyas en un commit cambios preexistentes o ajenos a la tarea.
 3. Si el árbol de trabajo tiene cambios que no puedes separar con seguridad, conserva el estado y pide indicaciones antes de cambiar de rama.
-4. Si el cambio de rama es seguro según los pasos 1 a 3, cambia a `staging` con `git switch staging`. Cuando haya acceso al remoto, actualiza con `git pull --ff-only origin staging`; nunca integres actualizaciones mediante un pull con merge implícito.
-5. Crea la rama de trabajo desde `staging`, por ejemplo con `git switch staging` y `git switch -c feature/12-login-google`.
+4. Si el cambio de rama es seguro según los pasos 1 a 3, cambia a `main` con `git switch main`. Cuando haya acceso al remoto, actualiza con `git pull --ff-only origin main`; nunca integres actualizaciones mediante un pull con merge implícito.
+5. Crea la rama de trabajo desde `main`, por ejemplo con `git switch main` y `git switch -c feature/12-login-google`.
 
-No hagas commits directamente en `main` ni en `staging`. Mantén cada commit centrado en la tarea y usa el formato Conventional Commits `<tipo>: <descripción>` en español o inglés, de forma consistente con el cambio. Tipos habituales: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf` y `ci`. Revisa el diff y ejecuta las comprobaciones pertinentes antes del commit. No incluyas secretos, archivos locales ignorados, copias de seguridad ni cambios ajenos.
+No hagas commits directamente en `main`. Mantén cada commit centrado en la tarea y usa el formato Conventional Commits `<tipo>: <descripción>` en español o inglés, de forma consistente con el cambio. Tipos habituales: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf` y `ci`. Revisa el diff y ejecuta las comprobaciones pertinentes antes del commit. No incluyas secretos, archivos locales ignorados, copias de seguridad ni cambios ajenos.
 
 ### Integración y promoción
 
-Los pull requests de trabajo con base `staging` deben comenzar como borrador. El workflow `Crear pull requests como borrador` convierte automáticamente a borrador cualquier PR de trabajo recién abierto como listo. El workflow de calidad rechaza esa apertura. Cuando descripción y cambios estén preparados para revisión, marca el PR como listo para que GitHub ejecute de nuevo las comprobaciones. La promoción automática `staging` → `main` es la excepción y se abre directamente lista para revisión. La automatización de conversión no ejecuta código de la rama del PR.
+Todos los pull requests deben tener base `main` y comenzar como borrador. El workflow `Crear pull requests como borrador` convierte automáticamente a borrador cualquier PR recién abierto como listo. Cuando la descripción y los cambios estén preparados para revisión, marca el PR como listo para que GitHub ejecute de nuevo las comprobaciones. La automatización de conversión no ejecuta código de la rama del PR.
 
-Para PR con base `staging`, se exige `quality`; no se requieren aprobaciones ni conversaciones resueltas. Para PR con base `main`, se exigen `quality` y aprobación humana de una persona que cumpla la regla del code owner administrador definido en `.github/CODEOWNERS`. Tampoco se exige resolver conversaciones. La automatización abre la promoción como `github-actions[bot]`, y nunca la aprueba ni la fusiona. En la primera promoción que incorpore `CODEOWNERS` a `main`, exige manualmente la aprobación del administrador, ya que GitHub necesita que el archivo exista en la rama base para aplicar esa regla.
+Para integrar un PR en `main`, se exige el check `quality` y una aprobación de otra persona con permiso para revisar. El autor no puede aprobar su propio PR. Las conversaciones no necesitan resolverse. La automatización puede solicitar revisores, pero nunca aprueba ni fusiona PR.
 
-Cuando la versión actual del workflow llegue a la rama predeterminada `main`, al abrir o reabrir una PR el workflow privilegiado solicitará como revisores a `albitadubon`, `arturogonzalezdolz`, `kotoro506` y `Josep-Martinez`, omitiendo a quien abrió esa PR y a quienes ya están solicitados. Las solicitudes notifican a las personas, pero no añaden requisitos de aprobación a PR con base `staging`. La promoción automática también solicita esos revisores directamente al crear o actualizar su PR.
+Al abrir o reabrir una PR, el workflow privilegiado solicitará revisión a `albitadubon`, `arturogonzalezdolz`, `kotoro506` y `Josep-Martinez`, omitiendo a quien abrió esa PR y a quienes ya están solicitados. La aprobación de una persona distinta del autor sigue siendo obligatoria para fusionar en `main`.
 
-1. La rama de trabajo se propone mediante un pull request cuya base es `staging`.
-2. Tras revisión y comprobaciones satisfactorias, integra ese pull request en `staging` con **squash merge**. La rama de trabajo es temporal y se elimina después de confirmar que se integró correctamente.
-3. Cada push a `staging` ejecuta `.github/workflows/open-staging-promotion.yml`. El workflow usa el SHA de `staging` de la última PR promocionada como punto de partida, así sigue funcionando si la promoción usa merge commit. Si hay commits posteriores, crea o actualiza una PR lista para revisión con base `main` y origen `staging`. La descripción resume las PR de trabajo y enumera los commits posteriores a esa promoción. Si ya hay una PR manual sin la marca de automatización, el workflow la conserva y no la sobrescribe. Solicita revisión a las personas configuradas y no aprueba la PR.
-4. Otra persona revisa y aprueba la PR automática. Los checks de calidad corren sobre el commit de `staging`; la automatización no fusiona ni despliega. La regla de `main` requiere los checks y la aprobación correspondiente.
-5. Integra la promoción de `staging` a `main` con **Create a merge commit**. Conserva ambas ramas permanentes. La promoción no requiere crear ni borrar una rama adicional.
-6. Puedes crear commits y hacer push normal (sin `--force`) de la rama de trabajo correspondiente cuando sea necesario para completar la tarea solicitada. Revisa antes el diff y las comprobaciones pertinentes. Nunca hagas push directo a `main` o `staging`. Abrir o combinar PR manuales sigue requiriendo que el usuario lo solicite.
+1. Actualiza `main` y crea una rama de trabajo `feature/`, `fix/`, `docs/` o `chore/` desde esa versión.
+2. Abre un pull request en borrador con base `main`. Completa la descripción y sube los cambios a esa misma rama.
+3. Cuando esté listo, marca el PR como listo para revisión. CI ejecutará las comprobaciones y GitHub solicitará revisores.
+4. Otra persona revisa y aprueba el PR. Con `quality` en verde y la aprobación requerida, integra los cambios con **Squash and merge**. La automatización no aprueba, fusiona ni despliega.
+5. Elimina la rama temporal después de confirmar la integración. `main` sigue siendo la única rama permanente.
+6. Puedes crear commits y hacer push normal (sin `--force`) de la rama de trabajo correspondiente cuando sea necesario para completar la tarea solicitada. Revisa antes el diff y las comprobaciones pertinentes. Nunca hagas push directo a `main`. Abrir o combinar PR manuales sigue requiriendo que el usuario lo solicite.
 
-GitHub usa `main` como rama predeterminada para mostrar la versión estable y sugerir la base de PR nuevas. Aunque la base predeterminada sea `main`, cada PR de trabajo debe cambiar explícitamente la base a `staging`; solo la promoción usa `base: main` y `compare: staging`. El workflow valida que los PR solo se dirijan a `staging` o `main`, que los PR de trabajo usen una rama `feature/`, `fix/`, `docs/` o `chore/` basada en la punta actual de `staging`, y que solo `staging` pueda ser origen de un PR hacia `main`. No intentes sortear estas comprobaciones ni integres cambios directos en las ramas permanentes.
+GitHub usa `main` como rama predeterminada. El workflow valida que los PR vayan a `main`, usen una rama `feature/`, `fix/`, `docs/` o `chore/` del mismo repositorio y partan de la punta actual de `main`. No integres cambios directamente en `main`.
 
 ### Formato obligatorio de la descripción del pull request
 
@@ -344,7 +343,7 @@ The sync script (`scripts/sync-ecc-to-codex.sh`) uses a Node-based TOML parser t
 
 ## External Action Boundaries
 
-Treat networked tools as read-only by default. For repository work requested by the user, normal `git fetch`, `git pull --ff-only`, and non-force pushes to the matching work branch are allowed after checking the working tree and branch. Never push directly to `main` or `staging`. Require explicit user approval before posting or publishing other content, opening or merging pull requests unless requested, opening paid jobs, dispatching remote agents, changing third-party resources, or modifying credentials.
+Treat networked tools as read-only by default. For repository work requested by the user, normal `git fetch`, `git pull --ff-only`, and non-force pushes to the matching work branch are allowed after checking the working tree and branch. Never push directly to `main`. Require explicit user approval before posting or publishing other content, opening or merging pull requests unless requested, opening paid jobs, dispatching remote agents, changing third-party resources, or modifying credentials.
 
 When approval is ambiguous, produce a local plan or draft artifact instead of taking the external action. Preserve user config and private state unless the user specifically asks for a scoped change.
 

@@ -115,7 +115,7 @@ Las pruebas de integración necesitan Docker local, migraciones aplicadas y `.en
 
 ## 7. Fuera del alcance de esta fase
 
-Quedan para iteraciones futuras la elección de un sistema de identidad real, identidades verificadas, pagos reales con Stripe, reembolsos y liquidaciones, políticas comerciales definitivas y despliegue público. Staging y producción deberán tener bases y secretos separados, migraciones revisadas y sin seeds demo. Antes de operar con personas reales habrá que revisar privacidad, obligaciones legales, fiscalidad, seguridad y recuperación de copias.
+Quedan para iteraciones futuras la elección de un sistema de identidad real, identidades verificadas, pagos reales con Stripe, reembolsos y liquidaciones, políticas comerciales definitivas y despliegue público. Si se crea un entorno de pruebas, deberá usar una base y secretos separados de producción, migraciones revisadas y datos ficticios. Antes de operar con personas reales habrá que revisar privacidad, obligaciones legales, fiscalidad, seguridad y recuperación de copias.
 
 ---
 

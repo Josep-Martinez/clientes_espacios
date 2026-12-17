@@ -10,7 +10,7 @@ on:
       - ready_for_review
       - converted_to_draft
   push:
-    branches: [main, staging]
+    branches: [main]
 
 permissions:
   contents: read
@@ -42,26 +42,17 @@ jobs:
           BASE_REPOSITORY: ${{ github.repository }}
         run: |
           if [ "$PR_ACTION" = "opened" ] && [ "$PR_DRAFT" != "true" ]; then
-            if [ "$BASE_REF" != "main" ] || [ "$HEAD_REF" != "staging" ]; then
-              echo "::error title=El PR debe empezar como borrador::Solo la promoción automática de staging a main se abre lista para revisión. Los PR de trabajo deben empezar como borrador."
-              exit 1
-            fi
+            echo "::error title=El PR debe empezar como borrador::Abre todos los PR de trabajo como borrador. Cuando estén listos, márcalos como listos para revisión."
+            exit 1
           fi
 
-          if [ "$BASE_REF" = "main" ]; then
-            if [ "$HEAD_REF" != "staging" ]; then
-              echo "::error title=Destino incorrecto::Solo staging puede abrir un PR hacia main."
-              exit 1
-            fi
-            if [ "$HEAD_REPOSITORY" != "$BASE_REPOSITORY" ]; then
-              echo "::error title=Origen no autorizado::La promoción a main debe venir de staging en este mismo repositorio."
-              exit 1
-            fi
-            exit 0
+          if [ "$BASE_REF" != "main" ]; then
+            echo "::error title=Destino incorrecto::Todos los PR de trabajo deben dirigirse a main."
+            exit 1
           fi
 
-          if [ "$BASE_REF" != "staging" ]; then
-            echo "::error title=Destino incorrecto::Los PR solo pueden dirigirse a staging o main."
+          if [ "$HEAD_REPOSITORY" != "$BASE_REPOSITORY" ]; then
+            echo "::error title=Origen no autorizado::Crea la rama de trabajo en este mismo repositorio."
             exit 1
           fi
 
@@ -70,9 +61,9 @@ jobs:
             exit 1
           fi
 
-          git fetch --no-tags origin +refs/heads/staging:refs/remotes/origin/staging
-          if ! git merge-base --is-ancestor origin/staging "$HEAD_SHA"; then
-            echo "::error title=Rama desactualizada::Actualiza la rama de trabajo desde staging antes de abrir o actualizar el PR."
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor origin/main "$HEAD_SHA"; then
+            echo "::error title=Rama desactualizada::Actualiza la rama de trabajo desde main antes de abrir o actualizar el PR."
             exit 1
           fi
 
@@ -165,7 +156,7 @@ jobs:
         run: |
           failed=0
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$BRANCH_POLICY_RESULT" != success ]; then
-            echo "::error title=Política de ramas::El PR no sigue el flujo feature → staging → main."
+            echo "::error title=Política de ramas::El PR no sigue el flujo rama de trabajo → main."
             failed=1
           fi
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$DESCRIPTION_RESULT" != success ]; then

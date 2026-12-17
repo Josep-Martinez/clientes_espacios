@@ -31,24 +31,24 @@ Por estos motivos, **no pegues todavía una URL de Neon en `.env.docker.local`, 
 
 ## 3. Cómo separar los entornos
 
-`main` y `staging` son ramas de Git. Por sí solas no crean sitios web ni bases de datos.
+`main` es la única rama permanente. Las ramas `feature/...`, `fix/...`, `docs/...` y `chore/...` se crean para cada tarea y se integran mediante PR después de las comprobaciones y la aprobación de otra persona.
 
-| Entorno | Rama propuesta | Datos | Uso |
+| Entorno | Origen de código | Datos | Uso |
 | --- | --- | --- | --- |
-| Desarrollo local | `feature/...` o `staging` en el ordenador | PostgreSQL en Docker | Trabajo diario, normalmente con datos de ejemplo |
-| Staging desplegado | `staging` | Base separada y vacía, con datos ficticios | Ensayar una versión antes de producción |
+| Desarrollo local | Rama temporal de trabajo | PostgreSQL en Docker | Trabajo diario, normalmente con datos de ejemplo |
+| Pruebas desplegadas, opcional | Vista previa de una PR o versión candidata | Base separada con datos ficticios | Ensayar cambios antes de producción |
 | Producción | `main` | Base privada separada con datos reales | Servicio público después de completar las revisiones |
 
-Nunca configures staging con la URL ni las credenciales de producción. No copies datos personales reales a staging.
+Un entorno de pruebas desplegado no requiere una rama Git permanente. Si se configura, nunca debe usar las credenciales de producción ni datos personales reales.
 
-El flujo de código es `feature/nombre → pull request a staging → pruebas y revisión → pull request de staging a main`. La publicación desde cada rama se configuraría más adelante. Aceptar un pull request no publica por sí mismo una web salvo que se haya configurado una integración de despliegue.
+El flujo de código es `rama de trabajo → pull request a main → checks y aprobación → merge`. La publicación desde `main` se configuraría más adelante. Aceptar un pull request no publica por sí mismo una web salvo que se haya configurado una integración de despliegue.
 
 ## 4. Preparación de la base Neon
 
 Cuando se autorice iniciar el despliegue:
 
 1. Consultar los [planes y límites actuales de Neon](https://neon.com/pricing) y confirmar presupuesto, copias, capacidad y límites para el uso previsto.
-2. Crear una base de staging y otra de producción. Elegir la región de la Unión Europea después de revisar latencia, tratamiento de datos y requisitos aplicables. La región no se debe elegir deprisa porque puede ser difícil o imposible cambiarla después.
+2. Si se necesita un entorno de pruebas, crear una base separada de la de producción. Elegir la región de la Unión Europea después de revisar latencia, tratamiento de datos y requisitos aplicables. La región no se debe elegir deprisa porque puede ser difícil o imposible cambiarla después.
 3. Activar conexión cifrada TLS. Usar una URL de conexión agrupada (*pooled*) para el tráfico normal del backend si la configuración de Neon así lo recomienda.
 4. Mantener separada la credencial de ejecución de la credencial que puede cambiar el esquema. La API solo necesita los permisos necesarios para sus consultas. Las migraciones requieren permisos adicionales y se ejecutan como un paso controlado.
 5. Guardar las URLs y contraseñas en el gestor de variables privadas del backend. No guardarlas en GitHub, en `.env.example`, en el frontend ni en mensajes.
@@ -61,7 +61,7 @@ La configuración de roles y permisos para el esquema `buqfit` todavía debe imp
 Cuando el código esté adaptado para producción:
 
 1. Conectar Railway al repositorio GitHub correcto de BuqFit. No crear un repositorio duplicado.
-2. Crear un entorno separado para staging y otro para producción. Configurar staging desde la rama `staging` y producción desde `main`.
+2. Crear un entorno separado de pruebas solo si hace falta y otro para producción. El entorno de pruebas debe desplegar una versión candidata o una vista previa de PR. Producción usa `main`.
 3. Definir el comando de compilación y el comando de arranque de producción después de que existan en `package.json`. Los comandos actuales no se deben copiar como configuración de producción.
 4. Guardar las variables privadas en la configuración del servicio, no en archivos versionados. El conjunto previsto incluye `NODE_ENV=production`, `DATABASE_URL`, `APP_ORIGINS`, `BUQFIT_DEV_PROFILES=false` y `BUQFIT_PAYMENT_MODE=disabled`. La API también debe respetar `PORT` y enlazarse a `0.0.0.0` una vez implementado ese soporte.
 5. Asignar un dominio HTTPS y restringir la base para que solo acepte las conexiones necesarias. La base no debe publicarse como una API accesible por el navegador.
@@ -75,7 +75,7 @@ El proveedor de alojamiento de la web sigue pendiente. La aplicación usa `/api`
 
 Si se usan dominios separados, habrá que adaptar y revisar el cliente de API, CORS, cookies, CSRF, dominios permitidos y la política CSP. No basta con cambiar una variable del frontend. Las variables `VITE_*` son públicas y no pueden contener credenciales privadas.
 
-Las instrucciones de este apartado no activan servicios. Primero hay que decidir el alojamiento web y probar el enrutamiento en staging con cuentas ficticias.
+Las instrucciones de este apartado no activan servicios. Primero hay que decidir el alojamiento web y probar el enrutamiento en una vista previa aislada con cuentas ficticias.
 
 ## 7. Migraciones sin poner los datos en riesgo
 
@@ -98,8 +98,8 @@ Las migraciones deben preferir cambios compatibles que permitan desplegar primer
 - [ ] Pagos reales implementados y revisados. Mientras no existan, los pagos están desactivados.
 - [ ] Migraciones remotas con rol separado y permisos mínimos.
 - [ ] Copias automáticas o controladas y una restauración ensayada.
-- [ ] Staging y producción usan bases y secretos diferentes.
-- [ ] Sin datos personales reales ni documentos reales en staging. Se permiten datos y cuentas ficticios.
+- [ ] Si existe un entorno de pruebas, usa una base y secretos diferentes de producción.
+- [ ] El entorno de pruebas no contiene datos personales reales ni documentos reales. Se permiten datos y cuentas ficticios.
 - [ ] Alertas de consumo y coste revisadas. Un aviso de gasto no siempre detiene el servicio.
 - [ ] Ruta de salud de la API comprobada y registros revisados para evitar secretos o datos personales.
 
