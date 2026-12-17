@@ -207,7 +207,17 @@ pg_dump --host=127.0.0.1 --port=55432 --username=postgres --dbname=postgres --fo
 
 `pg_dump` pedirá la contraseña en la terminal. Usa el cliente PostgreSQL 17 y no escribas la contraseña directamente en el comando. Copia el archivo `backups/buqfit-legacy-postgres.dump` a la carpeta `backups/` del checkout actual. El respaldo puede contener datos personales, así que no lo compartas ni lo añadas a Git.
 
-Tras terminar el volcado, mantén detenidos los procesos que escribían en la instalación antigua: `pg_dump` captura una instantánea coherente, pero escrituras posteriores en el origen no aparecerían en ese archivo. Conserva el PostgreSQL antiguo encendido y sin escrituras hasta confirmar que los datos del destino están completos y decidir el cambio definitivo. En el checkout actual, cierra cualquier API o cliente PostgreSQL conectado al destino y ejecuta la importación antes de `pnpm db:start` o `pnpm dev`, porque el arranque normal puede cargar datos ficticios en una base vacía:
+Cuando `pg_dump` termine correctamente, confirma que el archivo existe y no está vacío con `test -s backups/buqfit-legacy-postgres.dump`. Mantén detenidos los procesos que escribían en la instalación antigua, ya que las escrituras posteriores no aparecerían en el volcado. Antes de importar, detén el stack antiguo desde su checkout, donde existe la CLI de Supabase:
+
+```bash
+pnpm exec supabase stop
+```
+
+Este comando detiene el stack y conserva sus volúmenes. No añadas `--no-backup`, que borra los volúmenes, ni `--all`, que detendría también otros proyectos locales. Puedes volver a iniciar la instalación antigua más adelante si necesitas consultarla. El destino de `compose.yaml` usa por defecto el mismo puerto local `55432`, así que dejar ambos PostgreSQL encendidos causa un conflicto.
+
+Si necesitas mantener el PostgreSQL antiguo encendido, configura el destino en otro puerto libre antes de importar. En el checkout actual, edita `.env.docker.local`: cambia `POSTGRES_PORT=55432` por `POSTGRES_PORT=55433` y cambia el puerto a `55433` tanto en `DATABASE_ADMIN_URL` como en `DATABASE_URL`, sin modificar sus credenciales. Compose publica ese puerto local hacia el puerto `5432` del contenedor, y el importador comprueba que las dos URL coincidan con `POSTGRES_PORT`. Esta alternativa requiere que `.env.docker.local` ya exista; si aún no se ha creado, detén primero el origen y usa el puerto predeterminado para evitar inicializar el destino de otra manera.
+
+En el checkout actual, cierra cualquier API o cliente PostgreSQL conectado al destino y ejecuta la importación antes de `pnpm db:start` o `pnpm dev`, porque el arranque normal puede cargar datos ficticios en una base vacía:
 
 ```bash
 pnpm db:import-legacy backups/buqfit-legacy-postgres.dump
