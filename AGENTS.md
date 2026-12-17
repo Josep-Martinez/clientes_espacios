@@ -213,6 +213,10 @@ No hagas commits directamente en `main` ni en `staging`. Mantén cada commit cen
 
 ### Integración y promoción
 
+Todos los pull requests deben comenzar como borrador. El workflow `Crear pull requests como borrador` convierte automáticamente a borrador cualquier PR recién abierto como listo. El workflow de calidad marca error en el evento de apertura si no era borrador. Cuando descripción y cambios estén preparados para revisión, márcalo como listo para que GitHub ejecute de nuevo las comprobaciones. La automatización de conversión no ejecuta código de la rama del PR.
+
+Para PR con base `main`, se exige `quality`, conversaciones resueltas y aprobación del code owner administrador definido en `.github/CODEOWNERS`. Como el administrador no puede aprobar su propio PR, otra persona con permiso de escritura debe abrir la promoción `staging` → `main`. En la primera promoción que incorpore `CODEOWNERS` a `main`, exige manualmente la aprobación del administrador, ya que GitHub necesita que el archivo exista en la rama base para aplicar esa regla.
+
 1. La rama de trabajo se propone mediante un pull request cuya base es `staging`.
 2. Tras revisión y comprobaciones satisfactorias, integra ese pull request en `staging` con **squash merge**. La rama de trabajo es temporal y se elimina después de confirmar que se integró correctamente.
 3. Cuando el conjunto integrado esté listo para ser estable, abre un pull request con base `main` y origen `staging`.
