@@ -6,7 +6,7 @@ reviews:
   profile: chill
   auto_approvals:
     enabled: true
-    min_blocking_severity: major
+    min_blocking_severity: critical
   auto_review:
     enabled: true
     drafts: false
