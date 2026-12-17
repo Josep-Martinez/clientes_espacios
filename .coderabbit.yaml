@@ -4,6 +4,8 @@ language: es-ES
 
 reviews:
   profile: chill
+  auto_approvals:
+    enabled: true
   auto_review:
     enabled: true
     drafts: false
