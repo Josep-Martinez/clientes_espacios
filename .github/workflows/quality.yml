@@ -42,8 +42,10 @@ jobs:
           BASE_REPOSITORY: ${{ github.repository }}
         run: |
           if [ "$PR_ACTION" = "opened" ] && [ "$PR_DRAFT" != "true" ]; then
-            echo "::error title=El PR debe empezar como borrador::La automatización lo convertirá a borrador. Márcalo listo para revisión cuando esté preparado."
-            exit 1
+            if [ "$BASE_REF" != "main" ] || [ "$HEAD_REF" != "staging" ]; then
+              echo "::error title=El PR debe empezar como borrador::Solo la promoción automática de staging a main se abre lista para revisión. Los PR de trabajo deben empezar como borrador."
+              exit 1
+            fi
           fi
 
           if [ "$BASE_REF" = "main" ]; then
