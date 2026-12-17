@@ -1,0 +1,198 @@
+name: Ayuda para completar la descripción del PR
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] Trusted default-branch script only; no PR checkout, artifacts, or code execution, and PR identity is verified before commenting.
+    workflows: ["Validaciones de BuqFit"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  resolve_pull_requests:
+    name: Identificar los PR asociados
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      pull_numbers: ${{ steps.resolve.outputs.pull_numbers }}
+    steps:
+      - name: Resolver PR del commit y validar los repositorios
+        id: resolve
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const workflowRun = context.payload.workflow_run;
+            const headRepositoryId = workflowRun.head_repository?.id;
+
+            if (!workflowRun.head_sha || !headRepositoryId) {
+              core.notice("La ejecución no contiene un SHA y un repositorio de origen verificables; no se comentará ningún PR.");
+              core.setOutput("pull_numbers", JSON.stringify(["skip"]));
+              return;
+            }
+
+            const associatedPullRequests = await github.paginate(
+              github.rest.repos.listPullRequestsAssociatedWithCommit,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                commit_sha: workflowRun.head_sha,
+                per_page: 100,
+              },
+            );
+            const pullNumbers = [...new Set(
+              associatedPullRequests
+                .filter(
+                  (pullRequest) =>
+                    pullRequest.state === "open" &&
+                    pullRequest.head.sha === workflowRun.head_sha &&
+                    pullRequest.head.repo?.id === headRepositoryId &&
+                    pullRequest.base.repo?.id === context.payload.repository.id,
+                )
+                .map(({ number }) => number),
+            )].sort((left, right) => left - right);
+
+            if (pullNumbers.length === 0) {
+              core.notice("No hay un PR abierto cuyo SHA y repositorios de origen y destino coincidan con esta ejecución.");
+              core.setOutput("pull_numbers", JSON.stringify(["skip"]));
+              return;
+            }
+
+            core.info(`PR asociados y validados: ${pullNumbers.map((number) => `#${number}`).join(", ")}.`);
+            core.setOutput("pull_numbers", JSON.stringify(pullNumbers));
+
+  description-feedback:
+    name: Comentar secciones pendientes
+    needs: resolve_pull_requests
+    if: needs.resolve_pull_requests.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+      pull-requests: read
+    strategy:
+      matrix:
+        pull_number: ${{ fromJSON(needs.resolve_pull_requests.outputs.pull_numbers) }}
+    concurrency:
+      group: pr-description-feedback-${{ matrix.pull_number }}
+      cancel-in-progress: true
+    steps:
+      - name: Explicar el check de descripción
+        if: matrix.pull_number != 'skip'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = "<!-- buqfit-pr-description-feedback -->";
+            const workflowRun = context.payload.workflow_run;
+            const pullNumber = Number(process.env.PULL_NUMBER);
+            if (!Number.isSafeInteger(pullNumber) || pullNumber < 1) {
+              core.setFailed("El número de PR resuelto no es válido.");
+              return;
+            }
+
+            const jobs = await github.rest.actions.listJobsForWorkflowRun({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: workflowRun.id,
+              per_page: 100,
+            });
+            const descriptionJob = jobs.data.jobs.find(
+              (job) => job.name === "Validar descripción del PR",
+            );
+
+            if (!descriptionJob) {
+              core.info("La ejecución no contiene el check de descripción del PR.");
+              return;
+            }
+
+            const pullResponse = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pullNumber,
+            });
+            const pullRequest = pullResponse.data;
+            if (
+              pullRequest.state !== "open" ||
+              pullRequest.head.sha !== workflowRun.head_sha ||
+              pullRequest.head.repo?.id !== workflowRun.head_repository?.id ||
+              pullRequest.base.repo?.id !== context.payload.repository.id
+            ) {
+              core.notice(`El PR #${pullNumber} cambió desde que se validó; se omite el comentario de esta ejecución antigua.`);
+              return;
+            }
+
+            const body = (pullRequest.body ?? "")
+              .replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+            const sections = body.split(/^##\s+/m).slice(1);
+            const requiredSections = ["Descripción", "Cómo se ha probado"];
+
+            function hasVisibleContent(title) {
+              const section = sections.find((candidate) => {
+                const heading = candidate.split(/\r?\n/, 1)[0].trim();
+                return heading.toLocaleLowerCase("es") === title.toLocaleLowerCase("es");
+              });
+              if (!section) return false;
+
+              const content = section.split(/\r?\n/).slice(1)
+                .filter((line) => !/^\s*#+(?:\s|$)/.test(line))
+                .map((line) => line
+                  .replace(/^\s*[-*+]\s*\[[ xX]\]\s*/, "")
+                  .replace(/^\s*[-*+]\s*/, "")
+                  .trim())
+                .filter(Boolean)
+                .join(" ");
+              return /[\p{L}\p{N}]/u.test(content);
+            }
+
+            const missingSections = requiredSections.filter(
+              (title) => !hasVisibleContent(title),
+            );
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pullRequest.number,
+              per_page: 100,
+            });
+            const existingComment = comments.find((comment) =>
+              comment.user?.login === "github-actions[bot]" && comment.body?.includes(marker),
+            );
+
+            if (missingSections.length > 0) {
+              const commentBody = [
+                marker,
+                "### El check `Rellenar descripción del PR` necesita cambios",
+                "",
+                "Falta contenido visible en estas secciones:",
+                ...missingSections.map((section) => `- **${section}**`),
+                "",
+                "Completa esos apartados en la descripción del PR. El check volverá a ejecutarse cuando la edites.",
+              ].join("\n");
+
+              if (existingComment) {
+                if (existingComment.body !== commentBody) {
+                  await github.rest.issues.updateComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    comment_id: existingComment.id,
+                    body: commentBody,
+                  });
+                }
+              } else {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: pullRequest.number,
+                  body: commentBody,
+                });
+              }
+            } else if (existingComment) {
+              await github.rest.issues.deleteComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existingComment.id,
+              });
+            }
+        env:
+          PULL_NUMBER: ${{ matrix.pull_number }}

@@ -4,14 +4,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: [
-      "node_modules/**",
-      "dist/**",
-      "coverage/**",
-      ".codex/**",
-      "supabase/.temp/**",
-      "supabase/.branches/**",
-    ],
+    ignores: ["node_modules/**", "dist/**", "coverage/**", ".codex/**"],
   },
   {
     linterOptions: {

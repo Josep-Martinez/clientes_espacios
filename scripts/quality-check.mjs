@@ -6,16 +6,10 @@ const steps = [
   { name: "Instalación reproducible", args: ["install", "--frozen-lockfile"] },
   { name: "Formato", args: ["format:check"] },
   { name: "Lint", args: ["lint"] },
-  { name: "Tipos Supabase", args: ["supabase:types:check"] },
+  { name: "Migraciones SQL", args: ["db:migrate"] },
   { name: "TypeScript", args: ["typecheck"] },
   { name: "Pruebas unitarias", args: ["test"] },
   { name: "Pruebas de integración", args: ["test:integration"] },
-  {
-    name: "Pruebas SQL",
-    args: ["test:db"],
-    env: { SUPABASE_TELEMETRY_DISABLED: "1" },
-  },
-  { name: "Auth de Supabase local", args: ["test:auth:local"] },
   { name: "Build", args: ["build"] },
   { name: "Seguridad", args: ["security:check"] },
 ];
