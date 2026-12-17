@@ -1,6 +1,6 @@
 # Guía de desarrollo de BuqFit para principiantes
 
-> Estado revisado el 16 de diciembre de 2026. La base local y la importación histórica ya están preparadas. Esta guía describe también cómo repetir una importación segura desde un respaldo.
+> Estado revisado el 17 de diciembre de 2026. Esta guía explica cómo instalar las herramientas, arrancar BuqFit en local y cuidar sus datos. Incluye también los pasos opcionales para importar una copia histórica.
 
 ## 1. Qué encontré
 
@@ -66,7 +66,40 @@ No se ha instalado Capacitor ni Expo todavía. Antes de empezar hacen falta deci
 
 ## 5. Arrancar y parar BuqFit
 
-Abre Docker Desktop y espera a que indique que el motor está en marcha. Luego abre una terminal en la carpeta del proyecto. Si Docker está cerrado o todavía iniciándose, `pnpm dev` mostrará un aviso y no arrancará la web sin su base de datos.
+### Requisitos para macOS
+
+1. Instala Node.js 22.13 o una versión posterior desde la [página oficial de descargas](https://nodejs.org/en/download/). Abre Terminal y comprueba la instalación:
+
+   ```bash
+   node --version
+   npm --version
+   ```
+
+2. Instala la versión de pnpm que usa este repositorio:
+
+   ```bash
+   npm install --global pnpm@12.15.0
+   pnpm --version
+   ```
+
+   El último comando debe mostrar `12.15.0`. La [guía oficial de instalación de pnpm](https://pnpm.io/installation) explica otras opciones si npm no puede instalarlo.
+
+3. Instala [Docker Desktop para Mac](https://docs.docker.com/desktop/setup/install/mac-install/), arráncalo desde Aplicaciones y espera a que indique que Docker está funcionando. En Terminal, compruébalo con:
+
+   ```bash
+   docker --version
+   docker info
+   ```
+
+   Docker Desktop para Mac necesita una versión compatible de macOS y al menos 4 GB de memoria. Las condiciones de licencia dependen del uso; consulta la página oficial antes de usarlo en una empresa.
+
+4. Abre Terminal y entra en la carpeta del proyecto. Sustituye la ruta de ejemplo por la carpeta donde lo guardaste:
+
+   ```bash
+   cd ~/Projects/clientes_espacios
+   ```
+
+Si Docker está cerrado o todavía iniciándose, `pnpm dev` mostrará un aviso y no arrancará la web sin su base de datos.
 
 En la primera instalación, instala dependencias y arranca BuqFit:
 
@@ -106,7 +139,7 @@ No borres el volumen para detener la base. Al volver, abre Docker Desktop y ejec
 | `pnpm db:seed` | Inicia PostgreSQL, aplica migraciones y carga datos ficticios una vez si la base está vacía. |
 | `pnpm db:backup` | Guarda una copia privada en `backups/`. |
 | `pnpm local:calendar:refresh` | Actualiza fechas de reservas ficticias que quedaron en el pasado. |
-| `pnpm test:integration` | Ejecuta las pruebas de integración existentes en una base temporal. No se ha ejecutado durante este cambio. |
+| `pnpm test:integration` | Ejecuta las pruebas existentes en una base de datos y con un rol temporal; elimina ambos al terminar. No altera el rol de la API. |
 
 No existe `db:reset` porque puede borrar datos. Tampoco uses `docker compose down -v`, `docker volume rm` ni borres la carpeta `backups/` sin comprobar qué contiene.
 
@@ -150,7 +183,7 @@ Al arrancar por primera vez, el script genera `.env.docker.local` con contraseñ
 
 ## 7. Migraciones y conservación de datos
 
-Una migración es un archivo SQL pequeño que cambia tablas. Las migraciones nuevas van en `db/migrations/` y se aplican con `pnpm db:migrate`. El sistema registra el nombre y la huella SHA-256 de cada archivo en `public.buqfit_schema_migrations`. Si una migración aplicada cambia, el comando se detiene: añade otro archivo en lugar de editarla. Actualiza los tipos mantenidos en `src/types/database.types.ts` cuando cambie el esquema; `server/database-types.ts` deriva de ese archivo. Ejecuta `pnpm typecheck`. No hay generador de tipos de Supabase en este repositorio.
+Una migración es un archivo SQL pequeño que cambia tablas. Las migraciones nuevas van en `db/migrations/` y se aplican con `pnpm db:migrate`. El sistema registra el nombre y la huella SHA-256 de cada archivo en `public.buqfit_schema_migrations`. Si una migración aplicada cambia, el comando se detiene: añade otro archivo en lugar de editarla. Actualiza los tipos mantenidos en `src/types/database.types.ts` cuando cambie el esquema; `server/database-types.ts` deriva de ese archivo. Ejecuta `pnpm typecheck`. Los tipos se mantienen en el proyecto; no se generan automáticamente desde PostgreSQL.
 
 ### Importar datos de una instalación antigua
 
@@ -256,7 +289,7 @@ No actives servicios, pagos, cuentas ni despliegues como parte de esta fase. Par
 ## 11. Qué falta para continuar
 
 1. Abrir la web y revisar manualmente los flujos principales de demostración.
-2. Ejecutar las comprobaciones automatizadas existentes y confirmar que los checks de CI funcionan. Para `pnpm quality:check` local, Docker Desktop debe estar abierto y la base preparada con `pnpm db:start`. En GitHub Actions, el flujo prepara PostgreSQL antes de llamar a ese control. El prompt [Revisión integral de BuqFit](prompts/revision-integral-buqfit.md) contiene el plan copiable para esa revisión.
+2. Las comprobaciones automatizadas están ejecutadas: `pnpm quality:check` pasó con 70 pruebas unitarias, 17 pruebas de integración, formato, lint, migraciones, TypeScript, compilación y seguridad. GitHub Actions también pasó los checks de migraciones, tipos, pruebas, descripción y flujo de ramas. Para volver a ejecutarlas localmente, Docker Desktop debe estar abierto. El control de calidad aplica migraciones pendientes en tu base local; las pruebas de integración usan aparte una base temporal que eliminan al terminar.
 3. Después de revisar manualmente API y web, crear otra copia con `pnpm db:backup`. Ya se creó una copia de la base nativa al finalizar esta migración.
 4. Decidir el sistema de cuentas real. Los perfiles actuales son de demostración y no equivalen a registro e inicio de sesión de clientes.
 5. Evaluar Capacitor cuando se definan los requisitos móviles.
@@ -264,7 +297,7 @@ No actives servicios, pagos, cuentas ni despliegues como parte de esta fase. Par
 7. La guía de despliegue de producción está en [GUIA_POSTGRESQL_PRODUCCION.md](implementacion/GUIA_POSTGRESQL_PRODUCCION.md). Es una guía de preparación con pasos previstos y bloqueos actuales. No hay un despliegue listo para ejecutar todavía.
 8. Elegir alojamiento, archivos, copias, correo y dominio cuando haga falta un entorno público. Comparar precios y límites oficiales antes de habilitar facturación.
 
-El último `pnpm quality:check` local pasó. Incluyó 62 pruebas unitarias, 17 comprobaciones de integración, formato, lint, migraciones, TypeScript, compilación y seguridad. No se hizo una revisión visual manual de la web durante este cambio.
+El siguiente paso de producto es definir el registro de cuentas real y cómo se incorporarán pagos antes de planificar un despliegue público. La aplicación móvil nativa y la configuración de producción aún no están implementadas.
 
 ## 12. Dónde alojaría BuqFit cuando necesitemos compartirlo
 
