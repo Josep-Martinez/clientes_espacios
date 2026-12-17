@@ -2,7 +2,7 @@ name: Señal de apertura de PR
 
 on:
   pull_request:
-    types: [opened]
+    types: [opened, reopened]
 
 permissions: {}
 

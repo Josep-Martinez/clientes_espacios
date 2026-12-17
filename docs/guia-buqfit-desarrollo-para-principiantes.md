@@ -31,15 +31,25 @@ El archivo `.env.local` anterior no se usa con PostgreSQL nativo. Sus datos no s
 - Un **commit** es una captura con nombre de los cambios preparados. Es como un punto de guardado del proyecto.
 - Un **pull request (PR)** es una propuesta para revisar y combinar una rama con otra. Crear un PR no combina automáticamente los cambios.
 
+La rama predeterminada de GitHub es `main`, que contiene la versión estable y de producción. GitHub la muestra al visitar el repositorio y la propone inicialmente como base de las PR nuevas. Para una tarea de desarrollo, cambia la base de `main` a `staging` antes de abrir la PR. La rama de trabajo sigue creándose desde la versión actual de `staging`.
+
 El flujo acordado es:
 
 ```text
-main  ← PR desde staging  ← PR desde feature/mi-cambio
+main  ← PR automática desde staging  ← PR desde feature/mi-cambio
 ```
 
 - `main`: versión estable.
 - `staging`: cambios integrados y revisados antes de considerarlos estables.
 - `feature/nombre`: una rama temporal por tarea, creada desde `staging`.
+
+Cuando se integra una PR de trabajo en `staging`, GitHub crea o actualiza una PR en borrador desde `staging` hacia `main`. Su descripción recopila las descripciones de las PR de trabajo y añade una lista de los commits incluidos desde la última promoción. Así queda preparada la propuesta para revisar la próxima versión estable. No se fusiona ni se despliega sola. Cuando esté lista, márcala como lista para revisión. La protección de `main` exige que pasen los checks de calidad y que otra persona la apruebe. Integra esta promoción con **Squash and merge**.
+
+Cuando la automatización llegue a la rama predeterminada `main`, al abrir o reabrir una PR GitHub solicitará revisión a `albitadubon`, `arturogonzalezdolz`, `kotoro506` y `Josep-Martinez`, dejando fuera automáticamente a quien la creó. Esto envía solicitudes de revisión, pero no exige aprobación para combinar PR hacia `staging`. La PR de promoción automática también solicita revisores al crearse.
+
+La creación usa el token integrado de GitHub Actions y no necesita una clave secreta nueva. Por seguridad, GitHub puede dejar los workflows que responden al evento de creación de esa PR pendientes de aprobación manual. El workflow de calidad también se ejecuta en el push a `staging` sobre el mismo commit. Quitar esa aprobación previa requiere configurar un GitHub App o un token como secreto del repositorio, algo que no se ha configurado.
+
+La automatización no modifica una PR manual ya abierta desde `staging` a `main`. Para distinguir promociones hechas con **Squash and merge**, usa como punto de partida el SHA de `staging` de la última PR promocionada, no la historia del commit de squash. Si no puede asociar un commit con una PR de trabajo, añade el resumen de ese commit. Cuando el workflow también esté integrado en `main`, puedes volver a ejecutarlo manualmente desde la pestaña **Actions** y seleccionar `staging` si necesitas regenerar la propuesta. Cada push a `staging` también lo ejecuta automáticamente.
 
 Una rama `staging` en GitHub no crea una web de pruebas ni una base de datos separada. Si más adelante se despliega una web de staging, tendrá que usar una configuración y una base distintas de producción, con datos ficticios.
 
@@ -263,7 +273,7 @@ En GitHub abre un pull request y selecciona:
 - **base:** `staging` (donde quieres incorporar el cambio).
 - **compare/head:** `feature/mi-cambio` (la rama que trae el cambio).
 
-Espera a que se revise el PR y a que pasen las comprobaciones; luego se combina en `staging`. Cuando una versión integrada esté lista para considerarse estable, abre otro PR con **base** `main` y **compare/head** `staging`.
+Espera a que se revise la PR y a que pasen las comprobaciones; luego se combina en `staging`. Ese push crea o actualiza automáticamente una PR en borrador con **base** `main` y **compare/head** `staging`. La descripción copia las secciones de descripción de las PR de trabajo y enumera los commits incluidos. Revisa esa propuesta y márcala lista cuando esté preparada. Solo se puede combinar con los checks requeridos en verde y la aprobación de otra persona. Al integrar la promoción, elige **Squash and merge**.
 
 No cambies de rama si `git status` muestra cambios que no entiendes. Guarda el trabajo en un commit o pide ayuda; no uses `git reset --hard` ni borres archivos para “limpiar” el estado.
 

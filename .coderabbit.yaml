@@ -7,8 +7,4 @@ reviews:
   auto_approvals:
     enabled: false
   auto_review:
-    enabled: true
-    drafts: false
-    base_branches:
-      - "^main$"
-      - "^staging$"
+    enabled: false
