@@ -42,12 +42,35 @@ jobs:
                 per_page: 100,
               },
             );
-            const matchingPullRequests = associatedPullRequests.filter(
+            let matchingPullRequests = associatedPullRequests.filter(
               (pullRequest) =>
                 pullRequest.head.repo?.id === headRepositoryId &&
                 pullRequest.base.repo?.id === baseRepositoryId &&
                 pullRequest.head.ref === workflowRun.head_branch,
             );
+
+            if (matchingPullRequests.length === 0) {
+              const headOwner = workflowRun.head_repository?.owner?.login;
+              const pullRequests = await github.paginate(
+                github.rest.pulls.list,
+                {
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  state: "all",
+                  ...(headOwner && workflowRun.head_branch
+                    ? { head: `${headOwner}:${workflowRun.head_branch}` }
+                    : {}),
+                  per_page: 100,
+                },
+              );
+              matchingPullRequests = pullRequests.filter(
+                (pullRequest) =>
+                  pullRequest.head.sha === workflowRun.head_sha &&
+                  pullRequest.head.repo?.id === headRepositoryId &&
+                  pullRequest.base.repo?.id === baseRepositoryId &&
+                  pullRequest.head.ref === workflowRun.head_branch,
+              );
+            }
             const linkedPullRequests = matchingPullRequests.filter(
               (pullRequest) => pullRequest.state === "open",
             );
