@@ -206,7 +206,7 @@ Antes de cambiar de rama, crear una rama o integrar cambios:
 1. Ejecuta `git status --short --branch` y revisa la rama actual y todos los cambios locales.
 2. No borres, restaures, sobrescribas, ocultes ni incluyas en un commit cambios preexistentes o ajenos a la tarea.
 3. Si el árbol de trabajo tiene cambios que no puedes separar con seguridad, conserva el estado y pide indicaciones antes de cambiar de rama.
-4. Si el cambio de rama es seguro según los pasos 1 a 3, cambia a `staging` con `git switch staging`. Cuando haya acceso al remoto y el usuario haya autorizado la operación de red, ejecuta allí `git pull --ff-only origin staging`; nunca integres actualizaciones mediante un pull con merge implícito.
+4. Si el cambio de rama es seguro según los pasos 1 a 3, cambia a `staging` con `git switch staging`. Cuando haya acceso al remoto, actualiza con `git pull --ff-only origin staging`; nunca integres actualizaciones mediante un pull con merge implícito.
 5. Crea la rama de trabajo desde `staging`, por ejemplo con `git switch staging` y `git switch -c feature/12-login-google`.
 
 No hagas commits directamente en `main` ni en `staging`. Mantén cada commit centrado en la tarea y usa el formato Conventional Commits `<tipo>: <descripción>` en español o inglés, de forma consistente con el cambio. Tipos habituales: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf` y `ci`. Revisa el diff y ejecuta las comprobaciones pertinentes antes del commit. No incluyas secretos, archivos locales ignorados, copias de seguridad ni cambios ajenos.
@@ -221,7 +221,7 @@ Para PR con base `main`, se exige `quality`, conversaciones resueltas y aprobaci
 2. Tras revisión y comprobaciones satisfactorias, integra ese pull request en `staging` con **squash merge**. La rama de trabajo es temporal y se elimina después de confirmar que se integró correctamente.
 3. Cuando el conjunto integrado esté listo para ser estable, abre un pull request con base `main` y origen `staging`.
 4. Integra la promoción de `staging` a `main` con **merge commit**. Conserva ambas ramas permanentes. La promoción no requiere crear ni borrar una rama adicional.
-5. No publiques, hagas push, abras ni combines pull requests sin autorización explícita del usuario. Puedes preparar localmente la rama, los commits y el texto del pull request dentro del alcance autorizado.
+5. Puedes crear commits y hacer push normal (sin `--force`) de la rama de trabajo correspondiente cuando sea necesario para completar la tarea solicitada. Revisa antes el diff y las comprobaciones pertinentes. Nunca hagas push directo a `main` o `staging`. Abrir o combinar un pull request sigue requiriendo que el usuario lo solicite.
 
 GitHub usa `staging` como rama predeterminada. El workflow valida que los PR solo se dirijan a `staging` o `main`, que los PR de trabajo usen una rama `feature/`, `fix/`, `docs/` o `chore/` basada en la punta actual de `staging`, y que solo `staging` pueda ser origen de un PR hacia `main`. No intentes sortear estas comprobaciones ni integres cambios directos en las ramas permanentes.
 
@@ -340,7 +340,7 @@ The sync script (`scripts/sync-ecc-to-codex.sh`) uses a Node-based TOML parser t
 
 ## External Action Boundaries
 
-Treat networked tools as read-only by default. Search, inspect, and draft freely within the user's requested scope, but require explicit user approval before posting, publishing, pushing, merging, opening paid jobs, dispatching remote agents, changing third-party resources, or modifying credentials.
+Treat networked tools as read-only by default. For repository work requested by the user, normal `git fetch`, `git pull --ff-only`, and non-force pushes to the matching work branch are allowed after checking the working tree and branch. Never push directly to `main` or `staging`. Require explicit user approval before posting or publishing other content, opening or merging pull requests unless requested, opening paid jobs, dispatching remote agents, changing third-party resources, or modifying credentials.
 
 When approval is ambiguous, produce a local plan or draft artifact instead of taking the external action. Preserve user config and private state unless the user specifically asks for a scoped change.
 
