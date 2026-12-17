@@ -31,6 +31,7 @@ import {
 } from "./lib/localComposeDatabase.mjs";
 import { missingArchiveTables, rowCountsMatch } from "./lib/legacyImport.mjs";
 import { finalizeLegacyImport } from "./lib/legacyImportFinalization.mjs";
+import { recoverEmptyFailedLegacyImport } from "./lib/legacyImportRecovery.mjs";
 
 const { Client } = pg;
 const isWindows = process.platform === "win32";
@@ -589,6 +590,7 @@ async function importLegacySnapshot(archivePath) {
       );
       const receipt = existingReceipt.rows[0];
       let keepRuntimeRoleDisabled = receipt?.status === "pending";
+      let runtimeRoleLoginRestored = false;
       if (
         receipt &&
         receipt.target_system_identifier !== targetSystemIdentifier
@@ -640,6 +642,7 @@ async function importLegacySnapshot(archivePath) {
               configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD),
             );
             keepRuntimeRoleDisabled = false;
+            runtimeRoleLoginRestored = true;
             process.stdout.write(
               "La importación anterior había terminado antes de interrumpirse. Se verificaron sus recuentos y relaciones, y se confirmó el recibo sin volver a cargar datos.\n",
             );
@@ -681,23 +684,57 @@ async function importLegacySnapshot(archivePath) {
           keepRuntimeRoleDisabled = true;
         }
 
-        await runRestore(
-          [
-            "pg_restore",
-            "--data-only",
-            "--schema=buqfit",
-            "--no-owner",
-            "--no-acl",
-            "--single-transaction",
-            "--exit-on-error",
-            ...dataTables.flatMap((tablename) => ["--table", tablename]),
-            "-U",
-            "postgres",
-            "-d",
-            "buqfit",
-          ],
-          archivePath,
-        );
+        try {
+          await runRestore(
+            [
+              "pg_restore",
+              "--data-only",
+              "--schema=buqfit",
+              "--no-owner",
+              "--no-acl",
+              "--single-transaction",
+              "--exit-on-error",
+              ...dataTables.flatMap((tablename) => ["--table", tablename]),
+              "-U",
+              "postgres",
+              "-d",
+              "buqfit",
+            ],
+            archivePath,
+          );
+        } catch (restoreError) {
+          let recovered = false;
+          let recoveryFailed = false;
+          try {
+            recovered = await recoverEmptyFailedLegacyImport({
+              client,
+              archiveSha256,
+              readRowCounts: () => readTableRowCounts(client, dataTables),
+              enableRuntimeLogin: () =>
+                configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD),
+            });
+          } catch {
+            recoveryFailed = true;
+          }
+
+          if (recovered) {
+            keepRuntimeRoleDisabled = false;
+            runtimeRoleLoginRestored = true;
+            process.stderr.write(
+              "La transacción fallida se revirtió y todas las tablas importadas están vacías. Se retiró el recibo pendiente y se rehabilitó el rol de la API. Corrige la causa antes de volver a importar el mismo respaldo.\n",
+            );
+          } else if (recoveryFailed) {
+            process.stderr.write(
+              "No se pudo confirmar el estado de la recuperación. Comprueba el recibo y el acceso del rol de la API antes de continuar. No borres datos.\n",
+            );
+          } else {
+            process.stderr.write(
+              "La restauración falló y no se pudieron confirmar vacías todas las tablas importadas. Se conserva el recibo pendiente y el rol de la API permanece deshabilitado. No borres datos.\n",
+            );
+          }
+
+          throw restoreError;
+        }
 
         const restoredRowCounts = await readTableRowCounts(client, dataTables);
         if (!rowCountsMatch(archiveRowCounts, restoredRowCounts)) {
@@ -710,6 +747,7 @@ async function importLegacySnapshot(archivePath) {
           configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD),
         );
         keepRuntimeRoleDisabled = false;
+        runtimeRoleLoginRestored = true;
         const counts = await client.query(`
           SELECT
             (SELECT count(*) FROM buqfit.actors)::integer AS actors,
@@ -721,7 +759,7 @@ async function importLegacySnapshot(archivePath) {
           `Importación validada en ${dataTables.length} tablas de BuqFit. Datos restaurados: ${counts.rows[0].actors} actores, ${counts.rows[0].orders} pedidos, ${counts.rows[0].bookings} reservas y ${counts.rows[0].private_documents} documentos privados.\n`,
         );
       } finally {
-        if (!keepRuntimeRoleDisabled) {
+        if (!keepRuntimeRoleDisabled && !runtimeRoleLoginRestored) {
           await configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD);
         }
       }
