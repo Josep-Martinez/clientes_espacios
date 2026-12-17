@@ -34,12 +34,18 @@ El archivo `.env.local` anterior no se usa con PostgreSQL nativo. Sus datos no s
 El flujo acordado es:
 
 ```text
-main  ← PR desde staging  ← PR desde feature/mi-cambio
+main  ← PR automática desde staging  ← PR desde feature/mi-cambio
 ```
 
 - `main`: versión estable.
 - `staging`: cambios integrados y revisados antes de considerarlos estables.
 - `feature/nombre`: una rama temporal por tarea, creada desde `staging`.
+
+Cuando se integra una PR de trabajo en `staging`, GitHub crea o actualiza una PR en borrador desde `staging` hacia `main`. Su descripción recopila las descripciones de las PR de trabajo incluidas desde la última promoción. Así queda preparada la propuesta para revisar la próxima versión estable. No se fusiona ni se despliega sola. Cuando esté lista, márcala como lista para revisión. La protección de `main` exige que pasen los checks de calidad y que otra persona la apruebe.
+
+La creación usa el token integrado de GitHub Actions y no necesita una clave secreta nueva. Por seguridad, GitHub puede dejar los workflows que responden al evento de creación de esa PR pendientes de aprobación manual. El workflow de calidad también se ejecuta en el push a `staging` sobre el mismo commit. Quitar esa aprobación previa requiere configurar un GitHub App o un token como secreto del repositorio, algo que no se ha configurado.
+
+La automatización no modifica una PR manual ya abierta desde `staging` a `main`. Si no puede asociar un commit con una PR de trabajo, añade el resumen de ese commit. Puedes volver a ejecutar el workflow **Crear promoción de staging a main** desde la pestaña **Actions** si necesitas regenerar la propuesta.
 
 Una rama `staging` en GitHub no crea una web de pruebas ni una base de datos separada. Si más adelante se despliega una web de staging, tendrá que usar una configuración y una base distintas de producción, con datos ficticios.
 
@@ -263,7 +269,7 @@ En GitHub abre un pull request y selecciona:
 - **base:** `staging` (donde quieres incorporar el cambio).
 - **compare/head:** `feature/mi-cambio` (la rama que trae el cambio).
 
-Espera a que se revise el PR y a que pasen las comprobaciones; luego se combina en `staging`. Cuando una versión integrada esté lista para considerarse estable, abre otro PR con **base** `main` y **compare/head** `staging`.
+Espera a que se revise el PR y a que pasen las comprobaciones; luego se combina en `staging`. Ese push crea o actualiza automáticamente una PR en borrador con **base** `main` y **compare/head** `staging`. La descripción reúne las PR de trabajo que incluye la promoción. Revisa esa propuesta y márcala lista cuando esté preparada. Solo se puede combinar con los checks requeridos en verde y la aprobación de otra persona.
 
 No cambies de rama si `git status` muestra cambios que no entiendes. Guarda el trabajo en un commit o pide ayuda; no uses `git reset --hard` ni borres archivos para “limpiar” el estado.
 
