@@ -70,6 +70,9 @@ try {
   if (code === "28P01") {
     detail =
       "PostgreSQL rechazó la credencial de la API. Revisa la configuración local sin compartirla y vuelve a arrancar.";
+  } else if (code === "28000") {
+    detail =
+      "PostgreSQL rechazó el inicio de sesión de buqfit_runtime. Si la importación histórica se interrumpió, repite `pnpm db:import-legacy` con el mismo respaldo. Si no había una importación pendiente, revisa que el rol buqfit_runtime tenga LOGIN.";
   } else if (code === "EADDRINUSE") {
     detail = `El puerto ${config.port} está ocupado. Libera el puerto y vuelve a arrancar.`;
   } else if (code === "BUQFIT_IMPORT_PENDING") {
