@@ -41,7 +41,7 @@ main  ← PR automática desde staging  ← PR desde feature/mi-cambio
 - `staging`: cambios integrados y revisados antes de considerarlos estables.
 - `feature/nombre`: una rama temporal por tarea, creada desde `staging`.
 
-Cuando se integra una PR de trabajo en `staging`, GitHub crea o actualiza una PR en borrador desde `staging` hacia `main`. Su descripción recopila las descripciones de las PR de trabajo y añade una lista de los commits incluidos desde la última promoción. Así queda preparada la propuesta para revisar la próxima versión estable. No se fusiona ni se despliega sola. Cuando esté lista, márcala como lista para revisión. La protección de `main` exige que pasen los checks de calidad y que otra persona la apruebe.
+Cuando se integra una PR de trabajo en `staging`, GitHub crea o actualiza una PR en borrador desde `staging` hacia `main`. Su descripción recopila las descripciones de las PR de trabajo y añade una lista de los commits incluidos desde la última promoción. Así queda preparada la propuesta para revisar la próxima versión estable. No se fusiona ni se despliega sola. Cuando esté lista, márcala como lista para revisión. La protección de `main` exige que pasen los checks de calidad y que otra persona la apruebe. Integra esta promoción con **Squash and merge**.
 
 Al abrir una PR, GitHub solicita revisión a `albitadubon`, `arturogonzalezdolz`, `kotoro506` y `Josep-Martinez`, dejando fuera automáticamente a quien la creó. Esto envía solicitudes de revisión, pero no exige aprobación para combinar PR hacia `staging`.
 
@@ -271,7 +271,7 @@ En GitHub abre un pull request y selecciona:
 - **base:** `staging` (donde quieres incorporar el cambio).
 - **compare/head:** `feature/mi-cambio` (la rama que trae el cambio).
 
-Espera a que se revise la PR y a que pasen las comprobaciones; luego se combina en `staging`. Ese push crea o actualiza automáticamente una PR en borrador con **base** `main` y **compare/head** `staging`. La descripción copia las secciones de descripción de las PR de trabajo y enumera los commits incluidos. Revisa esa propuesta y márcala lista cuando esté preparada. Solo se puede combinar con los checks requeridos en verde y la aprobación de otra persona.
+Espera a que se revise la PR y a que pasen las comprobaciones; luego se combina en `staging`. Ese push crea o actualiza automáticamente una PR en borrador con **base** `main` y **compare/head** `staging`. La descripción copia las secciones de descripción de las PR de trabajo y enumera los commits incluidos. Revisa esa propuesta y márcala lista cuando esté preparada. Solo se puede combinar con los checks requeridos en verde y la aprobación de otra persona. Al integrar la promoción, elige **Squash and merge**.
 
 No cambies de rama si `git status` muestra cambios que no entiendes. Guarda el trabajo en un commit o pide ayuda; no uses `git reset --hard` ni borres archivos para “limpiar” el estado.
 
