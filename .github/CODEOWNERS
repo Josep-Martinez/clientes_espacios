@@ -1,3 +1,2 @@
-# Changes on protected branches require approval from the repository administrator.
-* @Josep-Martinez
-/.github/CODEOWNERS @Josep-Martinez
+# Una persona distinta del autor debe revisar los cambios protegidos.
+* @albitadubon @arturogonzalezdolz @kotoro506 @Josep-Martinez

@@ -15,7 +15,7 @@ BuqFit ya tiene web y API propias. La configuración de desarrollo usa PostgreSQ
 | Migraciones | SQL versionado en `db/migrations/`; semillas ficticias en `db/seed.sql`. |
 | Scripts | `pnpm db:start`, `db:stop`, `db:migrate`, `db:seed`, `db:backup`, `db:status`; `pnpm dev` prepara la base y arranca API y web. |
 | Móvil | Todavía no hay proyecto nativo, Capacitor o Expo. |
-| CI | `.github/workflows/quality.yml` valida el destino y el nombre de la rama, comprueba que incluya `staging`, exige descripción y comprobaciones en la PR, inicia PostgreSQL en Docker y ejecuta el control de calidad. |
+| CI | `.github/workflows/quality.yml` valida que las PR vayan a `main`, comprueba el nombre y la base de la rama, exige descripción y comprobaciones, inicia PostgreSQL en Docker y ejecuta el control de calidad. |
 
 La base activa usa el volumen Docker `buqfit_postgres_data`. La importación se comprobó con 12 actores, 32 pedidos, 32 reservas y 0 documentos privados. El respaldo incluye las 37 tablas de BuqFit. El catálogo de requisitos se gestiona mediante una migración y se conserva como dato canónico del esquema nuevo. Se conservan el volumen antiguo y la copia lógica `backups/buqfit-legacy-postgres.dump`. También se creó una copia de la base nativa en `backups/buqfit-2026-12-16T15-42-25.282Z.dump`. Las copias están protegidas y excluidas de Git. Las tablas de cuentas internas, archivos y secretos del sistema antiguo no tenían datos de usuario.
 
@@ -31,27 +31,20 @@ El archivo `.env.local` anterior no se usa con PostgreSQL nativo. Sus datos no s
 - Un **commit** es una captura con nombre de los cambios preparados. Es como un punto de guardado del proyecto.
 - Un **pull request (PR)** es una propuesta para revisar y combinar una rama con otra. Crear un PR no combina automáticamente los cambios.
 
-La rama predeterminada de GitHub es `main`, que contiene la versión estable y de producción. GitHub la muestra al visitar el repositorio y la propone inicialmente como base de las PR nuevas. Para una tarea de desarrollo, cambia la base de `main` a `staging` antes de abrir la PR. La rama de trabajo sigue creándose desde la versión actual de `staging`.
-
-El flujo acordado es:
+`main` es la única rama permanente y contiene la versión estable. Cada tarea usa una rama temporal creada desde la versión actualizada de `main`. La PR va directamente a `main`, donde otra persona la revisa y la aprueba antes de fusionarla.
 
 ```text
-main  ← PR automática desde staging  ← PR desde feature/mi-cambio
+main  ← PR desde feature/mi-cambio
 ```
 
 - `main`: versión estable.
-- `staging`: cambios integrados y revisados antes de considerarlos estables.
-- `feature/nombre`: una rama temporal por tarea, creada desde `staging`.
+- `feature/nombre`, `fix/nombre`, `docs/nombre` o `chore/nombre`: rama temporal para una tarea.
 
-Cuando se integra una PR de trabajo en `staging`, GitHub crea o actualiza una PR lista para revisión desde `staging` hacia `main`. Su descripción recopila las descripciones de las PR de trabajo y añade una lista de los commits incluidos desde la última promoción. La automatización solicita revisores. No aprueba, fusiona ni despliega la propuesta. La protección de `main` exige checks de calidad y aprobación humana. Integra esta promoción con **Create a merge commit**.
+Todos los PR comienzan como borrador. Al marcar uno como listo, GitHub ejecuta las comprobaciones y solicita revisores a `albitadubon`, `arturogonzalezdolz`, `kotoro506` y `Josep-Martinez`, omitiendo a quien abrió el PR. La protección de `main` exige el check `quality` y una aprobación de otra persona. El autor no puede aprobar su propio PR. Cuando todo esté aprobado, se integra con **Squash and merge**. La automatización solicita revisores y puede convertir un PR recién abierto a borrador, pero no aprueba, fusiona ni despliega cambios.
 
-Cuando la automatización llegue a la rama predeterminada `main`, al abrir o reabrir una PR GitHub solicitará revisión a `albitadubon`, `arturogonzalezdolz`, `kotoro506` y `Josep-Martinez`, dejando fuera automáticamente a quien la creó. Esto envía solicitudes de revisión, pero no exige aprobación para combinar PR hacia `staging`. La PR de promoción automática también solicita revisores al crearse.
+La comprobación de calidad también se ejecuta en cada push a `main`. Los PR desde ramas de trabajo se comprueban en el evento `pull_request`. GitHub puede pausar la primera ejecución de un workflow en una rama nueva y pedir que una persona mantenedora autorice su ejecución.
 
-La creación usa el token integrado de GitHub Actions y no necesita una clave secreta nueva. Por seguridad, GitHub puede dejar los workflows que responden al evento de creación de esa PR pendientes de aprobación manual. El workflow de calidad también se ejecuta en el push a `staging` sobre el mismo commit. Quitar esa aprobación previa requiere configurar un GitHub App o un token como secreto del repositorio, algo que no se ha configurado.
-
-La automatización no modifica una PR manual ya abierta desde `staging` a `main`. Para distinguir promociones hechas con **Squash and merge**, usa como punto de partida el SHA de `staging` de la última PR promocionada, no la historia del commit de squash. Si no puede asociar un commit con una PR de trabajo, añade el resumen de ese commit. Cuando el workflow también esté integrado en `main`, puedes volver a ejecutarlo manualmente desde la pestaña **Actions** y seleccionar `staging` si necesitas regenerar la propuesta. Cada push a `staging` también lo ejecuta automáticamente.
-
-Una rama `staging` en GitHub no crea una web de pruebas ni una base de datos separada. Si más adelante se despliega una web de staging, tendrá que usar una configuración y una base distintas de producción, con datos ficticios.
+Una rama de Git llamada `staging` ya no forma parte del flujo. Si en el futuro se necesita un entorno de pruebas desplegado, se configurará por separado, con una base y secretos propios, y sin datos reales de producción.
 
 ## 3. Cómo se comunican las partes
 
@@ -251,15 +244,15 @@ Antes de empezar, comprueba dónde estás y si tienes cambios sin guardar:
 git status --short --branch
 ```
 
-Para empezar una tarea nueva desde la rama de integración:
+Actualiza `main` y crea una rama para el cambio:
 
 ```bash
-git switch staging
-git pull --ff-only origin staging
+git switch main
+git pull --ff-only origin main
 git switch -c feature/mi-cambio
 ```
 
-Haz un cambio pequeño. Después:
+Si la tarea no tiene número de issue, puedes usar un nombre descriptivo, por ejemplo `docs/guia-instalacion`. Haz un cambio pequeño. Después:
 
 ```bash
 git status --short
@@ -268,12 +261,12 @@ git commit -m "docs: explica el arranque local"
 git push -u origin feature/mi-cambio
 ```
 
-En GitHub abre un pull request y selecciona:
+En GitHub abre un pull request como borrador y selecciona:
 
-- **base:** `staging` (donde quieres incorporar el cambio).
+- **base:** `main` (donde quieres incorporar el cambio).
 - **compare/head:** `feature/mi-cambio` (la rama que trae el cambio).
 
-Espera a que se revise la PR y a que pasen las comprobaciones; luego se combina en `staging` con **Squash and merge**. Ese push crea o actualiza automáticamente una PR lista para revisión con **base** `main` y **compare/head** `staging`. La descripción copia las secciones de descripción de las PR de trabajo y enumera los commits incluidos. Otra persona debe aprobarla. Solo se puede combinar con los checks requeridos en verde y la aprobación exigida por la protección de `main`. Al integrar la promoción, elige **Create a merge commit**.
+Completa las secciones `Descripción` y `Cómo se ha probado`. Cuando el cambio esté preparado, selecciona **Ready for review**. Espera a que pasen los checks y a que otra persona lo revise y apruebe. Después, integra el PR con **Squash and merge** y elimina la rama temporal.
 
 No cambies de rama si `git status` muestra cambios que no entiendes. Guarda el trabajo en un commit o pide ayuda; no uses `git reset --hard` ni borres archivos para “limpiar” el estado.
 
@@ -365,9 +358,9 @@ Cuando haya clientes reales, el siguiente paso sería estimar uso y decidir pres
 
 El comando `pnpm db:backup` de este repositorio hace una copia de la base Docker local. No sirve todavía para crear una copia de Neon. Si elegimos Neon en el futuro, antes hay que preparar y probar una forma separada de exportar y restaurar esos datos.
 
-### Separación de desarrollo, staging y producción
+### Separación de desarrollo y producción
 
-Una rama Git `staging` no crea una base o una web de pruebas. Si desplegamos staging, tendrá su propia API y su propia base Neon vacía con datos ficticios. Producción tendrá otra conexión y credenciales diferentes. Nunca se conectará staging a los datos reales.
+El flujo Git usa `main` y ramas temporales de trabajo. No hay una rama Git `staging`. Si en el futuro se despliega un entorno de pruebas, tendrá su propia API y su propia base Neon vacía con datos ficticios. Producción tendrá otra conexión y credenciales diferentes. Nunca se conectará un entorno de pruebas a los datos reales.
 
 Instagram y Airbnb muestran que PostgreSQL puede crecer mediante particiones, réplicas y sistemas operados por equipos especializados. Sus artículos describen infraestructuras de gran escala, no una plantilla que BuqFit tenga que copiar desde el primer día. Mantendremos una aplicación Fastify modular y una base PostgreSQL. Revisaremos particiones, réplicas u otros componentes cuando las mediciones lo justifiquen. [Instagram sobre PostgreSQL](https://medium.com/instagram-engineering/handling-growth-with-postgres-5-tips-from-instagram-d5d7e7ffdfcb) y [Airbnb sobre disponibilidad de bases](https://airbnb.tech/infrastructure/achieving-high-availability-with-distributed-database-on-kubernetes-at-airbnb/)
 
