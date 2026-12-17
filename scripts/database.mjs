@@ -30,6 +30,7 @@ import {
   composeEnvironment,
 } from "./lib/localComposeDatabase.mjs";
 import { missingArchiveTables, rowCountsMatch } from "./lib/legacyImport.mjs";
+import { finalizeLegacyImport } from "./lib/legacyImportFinalization.mjs";
 
 const { Client } = pg;
 const isWindows = process.platform === "win32";
@@ -487,32 +488,6 @@ async function assertForeignKeysValidated(client) {
   }
 }
 
-async function finalizeLegacyImport(client, archiveSha256) {
-  await client.query("BEGIN");
-  try {
-    await client.query(`CREATE TABLE IF NOT EXISTS public.buqfit_seed_runs (
-      name text PRIMARY KEY,
-      applied_at timestamptz NOT NULL DEFAULT now()
-    )`);
-    await client.query(
-      "INSERT INTO public.buqfit_seed_runs(name) VALUES('development') ON CONFLICT DO NOTHING",
-    );
-    const receipt = await client.query(
-      `UPDATE public.buqfit_legacy_imports
-          SET status='completed',completed_at=now()
-        WHERE archive_sha256=$1 AND status='pending'`,
-      [archiveSha256],
-    );
-    if (receipt.rowCount !== 1) {
-      throw new Error("No se pudo confirmar el recibo de importación.");
-    }
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => {});
-    throw error;
-  }
-}
-
 async function withPrivateArchiveSnapshot(sourcePath, callback) {
   const directory = await mkdtemp(join(tmpdir(), "buqfit-legacy-import-"));
   const snapshotPath = join(directory, "source.dump");
@@ -661,7 +636,9 @@ async function importLegacySnapshot(archivePath) {
           const currentRowCounts = await readTableRowCounts(client, dataTables);
           if (rowCountsMatch(archiveRowCounts, currentRowCounts)) {
             await assertForeignKeysValidated(client);
-            await finalizeLegacyImport(client, archiveSha256);
+            await finalizeLegacyImport(client, archiveSha256, () =>
+              configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD),
+            );
             keepRuntimeRoleDisabled = false;
             process.stdout.write(
               "La importación anterior había terminado antes de interrumpirse. Se verificaron sus recuentos y relaciones, y se confirmó el recibo sin volver a cargar datos.\n",
@@ -729,7 +706,9 @@ async function importLegacySnapshot(archivePath) {
           );
         }
         await assertForeignKeysValidated(client);
-        await finalizeLegacyImport(client, archiveSha256);
+        await finalizeLegacyImport(client, archiveSha256, () =>
+          configureRuntimeRole(client, env.BUQFIT_RUNTIME_PASSWORD),
+        );
         keepRuntimeRoleDisabled = false;
         const counts = await client.query(`
           SELECT
