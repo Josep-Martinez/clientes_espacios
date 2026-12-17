@@ -28,10 +28,37 @@ jobs:
             const base = "main";
             const head = "staging";
             const marker = "<!-- buqfit-staging-promotion -->";
+            const previousPromotions = await github.paginate(
+              github.rest.pulls.list,
+              {
+                owner,
+                repo,
+                state: "closed",
+                base,
+                head: `${owner}:${head}`,
+                per_page: 100,
+              },
+            );
+            const lastPromotion = previousPromotions
+              .filter(
+                (pullRequest) =>
+                  pullRequest.merged_at &&
+                  pullRequest.head.ref === head &&
+                  pullRequest.base.ref === base &&
+                  pullRequest.head.repo?.full_name.toLowerCase() === `${owner}/${repo}`.toLowerCase() &&
+                  pullRequest.base.repo?.full_name.toLowerCase() === `${owner}/${repo}`.toLowerCase(),
+              )
+              .sort((left, right) => new Date(right.merged_at) - new Date(left.merged_at))[0];
+            const comparisonBase = lastPromotion?.head.sha ?? base;
+            core.info(
+              lastPromotion
+                ? `La última promoción fue la PR #${lastPromotion.number}, con staging en ${comparisonBase}.`
+                : "No se encontró una promoción anterior. Se usará main como punto de partida.",
+            );
             let comparison = await github.rest.repos.compareCommitsWithBasehead({
               owner,
               repo,
-              basehead: `${base}...${head}`,
+              basehead: `${comparisonBase}...${head}`,
               per_page: 100,
             });
             const commits = [...(comparison.data.commits ?? [])];
@@ -43,7 +70,7 @@ jobs:
             }
 
             if (commits.length === 0) {
-              core.info("main ya está al día con staging. No hay promoción pendiente.");
+              core.info("No hay commits nuevos en staging desde la última promoción.");
               return;
             }
 
