@@ -126,6 +126,37 @@ jobs:
               "Los checks requeridos de calidad se ejecutan sobre el commit de `staging` y deben aparecer en verde para esta propuesta. La promoción no se combina ni se despliega automáticamente. Antes de integrar, una persona distinta del autor debe aprobar el cambio conforme a la protección de `main`.",
             ].join("\n");
             const title = `chore: promocionar staging a main (${commits.length} commits)`;
+            const defaultReviewers = [
+              "albitadubon",
+              "arturogonzalezdolz",
+              "kotoro506",
+              "Josep-Martinez",
+            ];
+            async function requestAvailableReviewers(pullNumber) {
+              const { data: pullRequest } = await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: pullNumber,
+              });
+              const author = pullRequest.user.login.toLowerCase();
+              const existingReviewers = new Set(
+                (pullRequest.requested_reviewers ?? []).map(({ login }) => login.toLowerCase()),
+              );
+              const reviewersToRequest = defaultReviewers.filter(
+                (reviewer) => reviewer.toLowerCase() !== author && !existingReviewers.has(reviewer.toLowerCase()),
+              );
+
+              if (reviewersToRequest.length > 0) {
+                await github.rest.pulls.requestReviewers({
+                  owner,
+                  repo,
+                  pull_number: pullNumber,
+                  reviewers: reviewersToRequest,
+                });
+                core.info(`Revisión solicitada para la PR #${pullNumber} a: ${reviewersToRequest.join(", ")}.`);
+              }
+            }
+
             const existing = await github.rest.pulls.list({
               owner,
               repo,
@@ -149,6 +180,7 @@ jobs:
                 title,
                 body,
               });
+              await requestAvailableReviewers(promotion.number);
               core.notice(`Actualizada la PR de promoción #${promotion.number}.`);
               return;
             }
@@ -162,4 +194,5 @@ jobs:
               body,
               draft: true,
             });
+            await requestAvailableReviewers(created.data.number);
             core.notice(`Creada como borrador la PR de promoción #${created.data.number}.`);
