@@ -18,6 +18,7 @@ jobs:
     outputs:
       number: ${{ steps.resolve.outputs.number }}
       open: ${{ steps.resolve.outputs.open }}
+      promotion: ${{ steps.resolve.outputs.promotion }}
     steps:
       - name: Resolver y validar el PR
         id: resolve
@@ -93,12 +94,16 @@ jobs:
             const pullRequest = linkedPullRequests[0];
             core.setOutput("number", pullRequest.number);
             core.setOutput("open", String(pullRequest.state === "open"));
+            core.setOutput(
+              "promotion",
+              String(pullRequest.base.ref === "main" && pullRequest.head.ref === "staging"),
+            );
             core.info(`PR #${pullRequest.number} validado para el repositorio de origen y destino.`);
 
   convert-to-draft:
     name: Convertir a borrador
     needs: resolve_pull_request
-    if: needs.resolve_pull_request.result == 'success' && needs.resolve_pull_request.outputs.open == 'true'
+    if: needs.resolve_pull_request.result == 'success' && needs.resolve_pull_request.outputs.open == 'true' && needs.resolve_pull_request.outputs.promotion != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

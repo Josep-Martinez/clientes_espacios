@@ -207,8 +207,22 @@ jobs:
                 title,
                 body,
               });
+              if (promotion.draft) {
+                const result = await github.graphql(
+                  `mutation MarkPromotionReady($pullRequestId: ID!) {
+                    markPullRequestReadyForReview(input: { pullRequestId: $pullRequestId }) {
+                      pullRequest { number isDraft }
+                    }
+                  }`,
+                  { pullRequestId: promotion.node_id },
+                );
+                if (result.markPullRequestReadyForReview.pullRequest.isDraft) {
+                  core.setFailed(`No se pudo marcar lista para revisión la PR #${promotion.number}.`);
+                  return;
+                }
+              }
               await requestAvailableReviewers(promotion.number);
-              core.notice(`Actualizada la PR de promoción #${promotion.number}.`);
+              core.notice(`Actualizada y lista para revisión la PR de promoción #${promotion.number}.`);
               return;
             }
 
@@ -219,7 +233,7 @@ jobs:
               head,
               base,
               body,
-              draft: true,
+              draft: false,
             });
             await requestAvailableReviewers(created.data.number);
-            core.notice(`Creada como borrador la PR de promoción #${created.data.number}.`);
+            core.notice(`Creada lista para revisión la PR de promoción #${created.data.number}.`);
