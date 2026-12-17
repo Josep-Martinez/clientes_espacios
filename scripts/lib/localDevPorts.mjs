@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { parseEnvironmentValue } from "./environmentValue.mjs";
 
 export async function resolveApiPort(
   environment = process.env,
@@ -15,7 +16,7 @@ export async function resolveApiPort(
       for (const line of contents.split(/\r?\n/)) {
         const match = line.match(/^API_PORT=(.*)$/);
         if (match) {
-          value = match[1].trim().replace(/^(['"])(.*)\1$/, "$2");
+          value = parseEnvironmentValue(match[1]);
         }
       }
     } catch (error) {

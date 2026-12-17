@@ -1,62 +1,94 @@
 name: Ayuda para completar la descripción del PR
 
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] Trusted default-branch script only; no PR checkout, artifacts, or code execution, and PR identity is verified before commenting.
     workflows: ["Validaciones de BuqFit"]
     types: [completed]
 
-permissions:
-  actions: read
-  issues: write
-  pull-requests: read
-
-concurrency:
-  group: pr-description-feedback-${{ github.event.workflow_run.pull_requests[0].number || format('{0}-{1}', github.event.workflow_run.head_repository.id, github.event.workflow_run.head_sha) }}
-  cancel-in-progress: true
+permissions: {}
 
 jobs:
-  description-feedback:
-    name: Comentar secciones pendientes
+  resolve_pull_requests:
+    name: Identificar los PR asociados
     if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      pull_numbers: ${{ steps.resolve.outputs.pull_numbers }}
+    steps:
+      - name: Resolver PR del commit y validar los repositorios
+        id: resolve
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const workflowRun = context.payload.workflow_run;
+            const headRepositoryId = workflowRun.head_repository?.id;
+
+            if (!workflowRun.head_sha || !headRepositoryId) {
+              core.notice("La ejecución no contiene un SHA y un repositorio de origen verificables; no se comentará ningún PR.");
+              core.setOutput("pull_numbers", JSON.stringify(["skip"]));
+              return;
+            }
+
+            const associatedPullRequests = await github.paginate(
+              github.rest.repos.listPullRequestsAssociatedWithCommit,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                commit_sha: workflowRun.head_sha,
+                per_page: 100,
+              },
+            );
+            const pullNumbers = [...new Set(
+              associatedPullRequests
+                .filter(
+                  (pullRequest) =>
+                    pullRequest.state === "open" &&
+                    pullRequest.head.sha === workflowRun.head_sha &&
+                    pullRequest.head.repo?.id === headRepositoryId &&
+                    pullRequest.base.repo?.id === context.payload.repository.id,
+                )
+                .map(({ number }) => number),
+            )].sort((left, right) => left - right);
+
+            if (pullNumbers.length === 0) {
+              core.notice("No hay un PR abierto cuyo SHA y repositorios de origen y destino coincidan con esta ejecución.");
+              core.setOutput("pull_numbers", JSON.stringify(["skip"]));
+              return;
+            }
+
+            core.info(`PR asociados y validados: ${pullNumbers.map((number) => `#${number}`).join(", ")}.`);
+            core.setOutput("pull_numbers", JSON.stringify(pullNumbers));
+
+  description-feedback:
+    name: Comentar secciones pendientes
+    needs: resolve_pull_requests
+    if: needs.resolve_pull_requests.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+      pull-requests: read
+    strategy:
+      matrix:
+        pull_number: ${{ fromJSON(needs.resolve_pull_requests.outputs.pull_numbers) }}
+    concurrency:
+      group: pr-description-feedback-${{ matrix.pull_number }}
+      cancel-in-progress: true
     steps:
       - name: Explicar el check de descripción
+        if: matrix.pull_number != 'skip'
         uses: actions/github-script@v7
         with:
           script: |
             const marker = "<!-- buqfit-pr-description-feedback -->";
             const workflowRun = context.payload.workflow_run;
-            let linkedPullRequest = (workflowRun.pull_requests ?? []).find((pullRequest) =>
-              pullRequest.base?.repo?.id === context.payload.repository.id,
-            );
-
-            if (!linkedPullRequest && workflowRun.head_sha) {
-              const headRepository = workflowRun.head_repository;
-              const headOwner = headRepository?.owner?.login;
-              const pullRequests = await github.paginate(
-                github.rest.pulls.list,
-                {
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  state: "open",
-                  ...(headOwner && workflowRun.head_branch
-                    ? { head: `${headOwner}:${workflowRun.head_branch}` }
-                    : {}),
-                  per_page: 100,
-                },
-              );
-              linkedPullRequest = pullRequests.find(
-                (pullRequest) =>
-                  pullRequest.head.sha === workflowRun.head_sha &&
-                  (!headRepository?.id ||
-                    pullRequest.head.repo?.id === headRepository.id) &&
-                  pullRequest.base?.repo?.id === context.payload.repository.id,
-              );
-            }
-
-            if (!linkedPullRequest) {
-              core.info("No hay una pull request del repositorio asociada a esta ejecución.");
+            const pullNumber = Number(process.env.PULL_NUMBER);
+            if (!Number.isSafeInteger(pullNumber) || pullNumber < 1) {
+              core.setFailed("El número de PR resuelto no es válido.");
               return;
             }
 
@@ -78,9 +110,19 @@ jobs:
             const pullResponse = await github.rest.pulls.get({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              pull_number: linkedPullRequest.number,
+              pull_number: pullNumber,
             });
             const pullRequest = pullResponse.data;
+            if (
+              pullRequest.state !== "open" ||
+              pullRequest.head.sha !== workflowRun.head_sha ||
+              pullRequest.head.repo?.id !== workflowRun.head_repository?.id ||
+              pullRequest.base.repo?.id !== context.payload.repository.id
+            ) {
+              core.notice(`El PR #${pullNumber} cambió desde que se validó; se omite el comentario de esta ejecución antigua.`);
+              return;
+            }
+
             const body = (pullRequest.body ?? "")
               .replace(/<!--[\s\S]*?(?:-->|$)/g, "");
             const sections = body.split(/^##\s+/m).slice(1);
@@ -152,3 +194,5 @@ jobs:
                 comment_id: existingComment.id,
               });
             }
+        env:
+          PULL_NUMBER: ${{ matrix.pull_number }}

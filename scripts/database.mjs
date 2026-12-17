@@ -289,7 +289,7 @@ async function runRestore(
   archivePath,
   { captureStdout = false, onStdoutLine } = {},
 ) {
-  await new Promise((resolvePromise, rejectPromise) => {
+  return await new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(
       "docker",
       [
