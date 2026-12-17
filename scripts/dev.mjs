@@ -1,6 +1,8 @@
 import { spawn, spawnSync } from "node:child_process";
+import { localWebEnvironment, resolveApiPort } from "./lib/localDevPorts.mjs";
 
 const pnpmCommand = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+const apiPort = await resolveApiPort();
 
 process.stdout.write("Preparando PostgreSQL local con Docker…\n");
 const database = spawnSync(pnpmCommand, ["run", "db:start"], {
@@ -19,7 +21,7 @@ if (database.status !== 0) {
 }
 
 async function isBuqFitApiAvailable() {
-  const apiUrl = `http://127.0.0.1:${process.env.API_PORT ?? 3001}/api/health`;
+  const apiUrl = `http://127.0.0.1:${apiPort}/api/health`;
   const response = await fetch(apiUrl, {
     signal: AbortSignal.timeout(500),
   });
@@ -31,7 +33,7 @@ async function isBuqFitApiAvailable() {
 try {
   if (await isBuqFitApiAvailable()) {
     process.stderr.write(
-      `Ya hay una API BuqFit en 127.0.0.1:${process.env.API_PORT ?? 3001}. Detén ese proceso y vuelve a ejecutar pnpm dev para asegurar que la API use la base recién preparada.\n`,
+      `Ya hay una API BuqFit en 127.0.0.1:${apiPort}. Detén ese proceso y vuelve a ejecutar pnpm dev para asegurar que la API use la base recién preparada.\n`,
     );
     process.exit(1);
   }
@@ -83,6 +85,7 @@ if (calendarRefresh.status !== 0) {
 const scripts = ["dev:api", "dev:web"];
 
 const apiEnvironment = { ...process.env };
+apiEnvironment.API_PORT = apiPort;
 for (const key of [
   "DATABASE_ADMIN_URL",
   "POSTGRES_PASSWORD",
@@ -90,12 +93,13 @@ for (const key of [
 ]) {
   delete apiEnvironment[key];
 }
+const webEnvironment = localWebEnvironment(process.env, apiPort);
 
 const children = scripts.map((script) =>
   spawn(pnpmCommand, ["run", script], {
     cwd: process.cwd(),
     stdio: "inherit",
-    env: script === "dev:api" ? apiEnvironment : process.env,
+    env: script === "dev:api" ? apiEnvironment : webEnvironment,
     shell: process.platform === "win32",
   }),
 );
