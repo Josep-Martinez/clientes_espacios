@@ -31,13 +31,11 @@ function makeDatabaseUrl({
 }
 
 describe("BuqFit local date and time invariants", () => {
-  it("does not load PostgreSQL administrator secrets into Fastify", () => {
+  it("preserves the inherited database choice and removes administrator secrets", () => {
+    const inheritedDatabaseUrl = makeDatabaseUrl({ port: "55433" });
     const environment = {
       NODE_ENV: "development",
-      DATABASE_URL: makeDatabaseUrl({
-        password: "inherited",
-        query: { host: "remote.example" },
-      }),
+      DATABASE_URL: inheritedDatabaseUrl,
       DATABASE_ADMIN_URL: makeDatabaseUrl({
         username: "postgres",
         password: "admin",
@@ -55,10 +53,25 @@ describe("BuqFit local date and time invariants", () => {
       environment,
     );
 
-    assert.equal(environment.DATABASE_URL, makeDatabaseUrl());
+    assert.equal(environment.DATABASE_URL, inheritedDatabaseUrl);
+    assert.doesNotThrow(() =>
+      assertDevelopmentDatabaseUrl(environment.DATABASE_URL),
+    );
     assert.equal(environment.DATABASE_ADMIN_URL, undefined);
     assert.equal(environment.POSTGRES_PASSWORD, undefined);
     assert.equal(environment.BUQFIT_RUNTIME_PASSWORD, undefined);
+  });
+
+  it("uses the local database URL when the process has not selected one", () => {
+    const localDatabaseUrl = makeDatabaseUrl({ port: "55432" });
+    const environment = { NODE_ENV: "development" };
+
+    applyLocalEnvironment(`DATABASE_URL=${localDatabaseUrl}`, environment);
+
+    assert.equal(environment.DATABASE_URL, localDatabaseUrl);
+    assert.doesNotThrow(() =>
+      assertDevelopmentDatabaseUrl(environment.DATABASE_URL),
+    );
   });
 
   it("rejects development database URL query parameters", () => {

@@ -31,6 +31,22 @@ export async function resolveApiPort(
   return String(port);
 }
 
+export function localApiEnvironment(environment, apiPort, databaseUrl) {
+  const apiEnvironment = {
+    ...environment,
+    API_PORT: apiPort,
+    DATABASE_URL: databaseUrl,
+  };
+  for (const key of [
+    "DATABASE_ADMIN_URL",
+    "POSTGRES_PASSWORD",
+    "BUQFIT_RUNTIME_PASSWORD",
+  ]) {
+    delete apiEnvironment[key];
+  }
+  return apiEnvironment;
+}
+
 export function localWebEnvironment(environment, apiPort) {
   const webEnvironment = { ...environment, API_PORT: apiPort };
   for (const key of [

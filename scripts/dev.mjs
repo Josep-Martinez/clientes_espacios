@@ -1,5 +1,10 @@
 import { spawn, spawnSync } from "node:child_process";
-import { localWebEnvironment, resolveApiPort } from "./lib/localDevPorts.mjs";
+import {
+  localApiEnvironment,
+  localWebEnvironment,
+  resolveApiPort,
+} from "./lib/localDevPorts.mjs";
+import { readLocalDatabaseEnv } from "./lib/localDatabase.mjs";
 
 const pnpmCommand = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 const apiPort = await resolveApiPort();
@@ -19,6 +24,7 @@ if (database.status !== 0) {
   }
   process.exit(database.status ?? 1);
 }
+const { DATABASE_URL: localDatabaseUrl } = await readLocalDatabaseEnv();
 
 async function isBuqFitApiAvailable() {
   const apiUrl = `http://127.0.0.1:${apiPort}/api/health`;
@@ -84,15 +90,11 @@ if (calendarRefresh.status !== 0) {
 
 const scripts = ["dev:api", "dev:web"];
 
-const apiEnvironment = { ...process.env };
-apiEnvironment.API_PORT = apiPort;
-for (const key of [
-  "DATABASE_ADMIN_URL",
-  "POSTGRES_PASSWORD",
-  "BUQFIT_RUNTIME_PASSWORD",
-]) {
-  delete apiEnvironment[key];
-}
+const apiEnvironment = localApiEnvironment(
+  process.env,
+  apiPort,
+  localDatabaseUrl,
+);
 const webEnvironment = localWebEnvironment(process.env, apiPort);
 
 const children = scripts.map((script) =>

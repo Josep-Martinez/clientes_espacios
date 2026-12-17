@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
+  localApiEnvironment,
   localWebEnvironment,
   resolveApiPort,
 } from "../scripts/lib/localDevPorts.mjs";
@@ -71,4 +72,25 @@ test("passes the resolved API port to Vite without local database credentials", 
   );
 
   assert.deepEqual(environment, { API_PORT: "3012", VITE_PORT: "5173" });
+});
+
+test("pins the managed API process to the local Docker database", () => {
+  const environment = localApiEnvironment(
+    {
+      API_PORT: "3001",
+      DATABASE_URL: "postgresql://buqfit_runtime@127.0.0.1:55433/buqfit",
+      DATABASE_ADMIN_URL: "admin-secret",
+      POSTGRES_PASSWORD: "postgres-secret",
+      BUQFIT_RUNTIME_PASSWORD: "runtime-password",
+      VITE_PORT: "5173",
+    },
+    "3012",
+    "postgresql://buqfit_runtime@127.0.0.1:55432/buqfit",
+  );
+
+  assert.deepEqual(environment, {
+    API_PORT: "3012",
+    DATABASE_URL: "postgresql://buqfit_runtime@127.0.0.1:55432/buqfit",
+    VITE_PORT: "5173",
+  });
 });

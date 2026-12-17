@@ -43,7 +43,7 @@ export function applyLocalEnvironment(
   for (const [key, value] of Object.entries(fileEnvironment)) {
     if (!localServerEnvironmentKeys.has(key)) continue;
     if (key === "DATABASE_URL") {
-      if (effectiveNodeEnv !== "production") {
+      if (environment[key] === undefined && effectiveNodeEnv !== "production") {
         environment[key] = value;
       }
       continue;
