@@ -5,8 +5,7 @@ language: es-ES
 reviews:
   profile: chill
   auto_approvals:
-    enabled: true
-    min_blocking_severity: critical
+    enabled: false
   auto_review:
     enabled: true
     drafts: false
