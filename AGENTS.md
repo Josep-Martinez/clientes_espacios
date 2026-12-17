@@ -173,6 +173,14 @@ Troubleshoot failures: check test isolation → verify mocks → fix implementat
    - If there is no obvious project doc location, ask before creating a new top-level file
 5. **Commit** — Conventional commits format, comprehensive PR summaries
 
+## BuqFit GitHub Promotion Policy
+
+- Pull requests targeting `staging` are gated by the required `quality` and CodeRabbit checks. They do not require a human approval to merge.
+- Pull requests targeting `main` require a passing `quality` check, resolved review conversations, and approval from the administrator listed in `.github/CODEOWNERS`.
+- The administrator cannot approve their own pull request. A different collaborator with write access must open the `staging` → `main` promotion pull request so the administrator can review and approve it.
+- Keep the required administrator approval configured on the `main` ruleset. The `CODEOWNERS` file must exist on the base branch for GitHub to enforce the owner review.
+- For the first promotion that introduces `CODEOWNERS` into `main`, GitHub cannot enforce that owner review until the file is on the base branch. Require the administrator to review that bootstrap promotion manually. The ordinary one-approval rule remains active during this step.
+
 ## Workflow Surface Policy
 
 - `skills/` is the canonical workflow surface.
