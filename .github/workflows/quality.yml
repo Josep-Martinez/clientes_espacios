@@ -2,9 +2,15 @@ name: Validaciones de BuqFit
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+      - ready_for_review
+      - converted_to_draft
   push:
-    branches: [main]
+    branches: [main, staging]
 
 permissions:
   contents: read
@@ -14,8 +20,62 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  branch-policy:
+    name: Validar flujo de ramas
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout completo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Comprobar base, origen y actualidad de la rama
+        env:
+          PR_ACTION: ${{ github.event.action }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ "$PR_ACTION" = "opened" ] && [ "$PR_DRAFT" != "true" ]; then
+            echo "::error title=El PR debe empezar como borrador::La automatización lo convertirá a borrador. Márcalo listo para revisión cuando esté preparado."
+            exit 1
+          fi
+
+          if [ "$BASE_REF" = "main" ]; then
+            if [ "$HEAD_REF" != "staging" ]; then
+              echo "::error title=Destino incorrecto::Solo staging puede abrir un PR hacia main."
+              exit 1
+            fi
+            if [ "$HEAD_REPOSITORY" != "$BASE_REPOSITORY" ]; then
+              echo "::error title=Origen no autorizado::La promoción a main debe venir de staging en este mismo repositorio."
+              exit 1
+            fi
+            exit 0
+          fi
+
+          if [ "$BASE_REF" != "staging" ]; then
+            echo "::error title=Destino incorrecto::Los PR solo pueden dirigirse a staging o main."
+            exit 1
+          fi
+
+          if ! [[ "$HEAD_REF" =~ ^(feature|fix|docs|chore)/([0-9]+-)?[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+            echo "::error title=Nombre de rama inválido::Usa feature/, fix/, docs/ o chore/ y una descripción en minúsculas con guiones."
+            exit 1
+          fi
+
+          git fetch --no-tags origin +refs/heads/staging:refs/remotes/origin/staging
+          if ! git merge-base --is-ancestor origin/staging "$HEAD_SHA"; then
+            echo "::error title=Rama desactualizada::Actualiza la rama de trabajo desde staging antes de abrir o actualizar el PR."
+            exit 1
+          fi
+
   pr-description:
-    name: Rellenar descripción del PR
+    name: Validar descripción del PR
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -26,25 +86,40 @@ jobs:
           script: |
             const body = (context.payload.pull_request.body ?? "")
               .replace(/<!--[\s\S]*?(?:-->|$)/g, "");
-            const sections = body.split(/^##\s+/m);
-            const description = sections.find((section, index) =>
-              index > 0 && /^Descripción[ \t]*\r?\n/i.test(section)
+            const sections = body.split(/^##\s+/m).slice(1);
+            const requiredSections = ["Descripción", "Cómo se ha probado"];
+
+            function hasVisibleContent(title) {
+              const section = sections.find((candidate) => {
+                const heading = candidate.split(/\r?\n/, 1)[0].trim();
+                return heading.toLocaleLowerCase("es") === title.toLocaleLowerCase("es");
+              });
+              if (!section) return false;
+
+              const content = section.split(/\r?\n/).slice(1)
+                .filter((line) => !/^\s*#+(?:\s|$)/.test(line))
+                .map((line) => line
+                  .replace(/^\s*[-*+]\s*\[[ xX]\]\s*/, "")
+                  .replace(/^\s*[-*+]\s*/, "")
+                  .trim())
+                .filter(Boolean)
+                .join(" ");
+              return /[\p{L}\p{N}]/u.test(content);
+            }
+
+            const missingSections = requiredSections.filter(
+              (title) => !hasVisibleContent(title),
             );
-            const content = description?.replace(/^[^\n]*\n/, "") ?? "";
-            const text = content.split(/\r?\n/)
-              .filter((line) => !/^\s*#/.test(line))
-              .map((line) => line.replace(/^\s*[-*+]\s*\[[ xX]\]\s*/, ""))
-              .join(" ");
-            if (!/[\p{L}\p{N}]/u.test(text)) {
-              core.setFailed("Rellena la sección «Descripción» del PR con un resumen de los cambios.");
+            if (missingSections.length > 0) {
+              core.setFailed(
+                `Completa estas secciones del PR con contenido real: ${missingSections.join(", ")}. Indica los cambios y propósito, además de las comprobaciones ejecutadas o pendientes.`,
+              );
             }
 
   project-checks:
     name: Migraciones, tipos y pruebas
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      SUPABASE_TELEMETRY_DISABLED: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -64,50 +139,11 @@ jobs:
       - name: Install dependencies from lockfile
         run: pnpm install --frozen-lockfile
 
-      - name: Start isolated local Supabase
-        run: |
-          log_file="$RUNNER_TEMP/buqfit-supabase-start.log"
-          if ! pnpm db:start >"$log_file" 2>&1; then
-            sed -E \
-              -e 's#(postgres(ql)?://)[^[:space:]]+#\1[REDACTED]#g' \
-              -e 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/[JWT_REDACTED]/g' \
-              -e 's/sb_(publishable|secret)_[A-Za-z0-9_-]+/[SUPABASE_KEY_REDACTED]/Ig' \
-              -e 's/((KEY|PASSWORD|SECRET|TOKEN)=)[^[:space:]]+/\1[REDACTED]/Ig' \
-              "$log_file" | tail -n 60
-            exit 1
-          fi
+      - name: Iniciar PostgreSQL local en Docker
+        run: pnpm db:start
 
-      - name: Reset local database from migrations and seeds
-        run: |
-          log_file="$RUNNER_TEMP/buqfit-db-reset.log"
-          if ! pnpm exec supabase db reset >"$log_file" 2>&1; then
-            sed -E \
-              -e 's#(postgres(ql)?://)[^[:space:]]+#\1[REDACTED]#g' \
-              -e 's/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/[JWT_REDACTED]/g' \
-              -e 's/sb_(publishable|secret)_[A-Za-z0-9_-]+/[SUPABASE_KEY_REDACTED]/Ig' \
-              -e 's/((KEY|PASSWORD|SECRET|TOKEN)=)[^[:space:]]+/\1[REDACTED]/Ig' \
-              "$log_file" | tail -n 80
-            exit 1
-          fi
-
-      - name: Esperar a Supabase Auth después del reset
-        run: curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 2 --max-time 5 http://127.0.0.1:55431/auth/v1/health > /dev/null
-
-      - name: Configure local runtime credentials
-        run: pnpm local:env
-
-      - name: Refresh demo calendar against the local database
+      - name: Actualizar fechas de demostración
         run: pnpm local:calendar:refresh
-
-      - name: Generate Supabase types from the local database
-        run: pnpm supabase:types
-
-      - name: Comprobar tipos de Supabase versionados
-        run: |
-          if ! git diff --exit-code -- src/types/database.types.ts; then
-            echo "::error title=Tipos de Supabase desactualizados::Aplica las migraciones en Supabase local, ejecuta pnpm supabase:types y sube src/types/database.types.ts."
-            exit 1
-          fi
 
       - name: Run repository-wide quality checks
         run: pnpm quality:check
@@ -115,18 +151,23 @@ jobs:
   quality:
     name: quality
     if: always()
-    needs: [pr-description, project-checks]
+    needs: [branch-policy, pr-description, project-checks]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Confirmar las validaciones requeridas para el merge
         env:
           DESCRIPTION_RESULT: ${{ needs.pr-description.result }}
+          BRANCH_POLICY_RESULT: ${{ needs.branch-policy.result }}
           PROJECT_RESULT: ${{ needs.project-checks.result }}
         run: |
           failed=0
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$BRANCH_POLICY_RESULT" != success ]; then
+            echo "::error title=Política de ramas::El PR no sigue el flujo feature → staging → main."
+            failed=1
+          fi
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$DESCRIPTION_RESULT" != success ]; then
-            echo "::error title=Descripción del PR::Revisa el resultado de Rellenar descripción del PR."
+            echo "::error title=Descripción del PR::Completa la descripción y el apartado de comprobaciones."
             failed=1
           fi
           if [ "$PROJECT_RESULT" != success ]; then

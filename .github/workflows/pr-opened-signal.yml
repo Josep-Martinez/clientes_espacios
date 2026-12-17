@@ -1,0 +1,16 @@
+name: Señal de apertura de PR
+
+on:
+  pull_request:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  signal:
+    name: Señal sin permisos de escritura
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirmar recepción del evento
+        run: echo "La conversión de estado se procesará en el workflow privilegiado."

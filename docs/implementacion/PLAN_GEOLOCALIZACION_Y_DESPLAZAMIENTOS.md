@@ -1,7 +1,7 @@
 # BuqFit — plan de geolocalización y desplazamientos
 
 **Estado:** plan detallado; todavía no aplicado en código  
-**Entorno actual:** Supabase local y datos de prueba; no hay integración con Supabase Cloud  
+**Entorno actual:** PostgreSQL local en Docker Compose y datos de prueba; no hay despliegue público
 **Primera cobertura:** Comunitat Valenciana, con estructura preparada para el resto de España
 
 ## 1. Objetivo y reglas de producto
@@ -77,7 +77,7 @@ Mantener las áreas seleccionables separadas de los puntos exactos. Añadir una 
 
 ### 4.2 Coordenadas
 
-Usar PostGIS con puntos `geography(Point, 4326)` y un índice GiST para distancias y búsquedas por radio. Guardar y devolver las coordenadas con orden explícito longitud/latitud en integraciones externas, y convertirlas en el límite de entrada/salida de BuqFit para evitar errores de ejes. Habilitar PostGIS en un esquema `extensions`, nunca en `public`; comprobar que la migración funciona con la imagen local actual de Supabase. Si el entorno local no incluye la extensión, resolverlo antes de migrar mediante imagen compatible o usar temporalmente columnas `latitude`/`longitude` más cálculo geodésico en servidor.
+Usar PostGIS con puntos `geography(Point, 4326)` y un índice GiST para distancias y búsquedas por radio. Guardar y devolver las coordenadas con orden explícito longitud/latitud en integraciones externas, y convertirlas en el límite de entrada/salida de BuqFit para evitar errores de ejes. Habilitar PostGIS en un esquema `extensions`, nunca en `public`; comprobar que la migración funciona con la imagen oficial de PostgreSQL usada por Docker Compose. Si el entorno local no incluye la extensión, resolverlo antes de migrar mediante imagen compatible o usar temporalmente columnas `latitude`/`longitude` más cálculo geodésico en servidor.
 
 En la migración local:
 
@@ -85,7 +85,7 @@ En la migración local:
 - Asignar puntos reales a los espacios semilla y convertir las zonas semilla en áreas administrativas canónicas.
 - No inventar puntos residenciales exactos de profesionales o clientes de prueba; usar puntos sintéticos claramente marcados para seeds.
 - Crear índices espaciales y restricciones de coordenadas válidas. Dejar áreas online sin punto de ruta.
-- Actualizar `src/types/database.types.ts` con el generador del repositorio y revisar que las consultas del runtime sigan usando el esquema privado `buqfit`.
+- Actualizar los tipos mantenidos en `src/types/database.types.ts` a partir de la nueva migración SQL; `server/database-types.ts` deriva sus tipos de ese archivo. Comprobarlos con `pnpm typecheck`. Este repositorio no genera tipos desde PostgreSQL. Revisar que las consultas del runtime sigan usando el esquema privado `buqfit`.
 - Retirar columnas sintéticas en una migración posterior, cuando no queden referencias en código, seeds ni tests.
 
 No hace falta descargar límites geográficos completos de todos los barrios para lanzar Valencia. Empezar con códigos y jerarquía administrativa; añadir polígonos solo si una función posterior los necesita.
@@ -152,7 +152,7 @@ Los límites HTTP de la API deben contemplar autocompletado y rutas: normalizaci
 - [x] Documentar las reglas de producto de esta propuesta.
 - [x] Auditar el cálculo sintético y las rutas de búsqueda/reserva actuales.
 - [ ] Acordar modo inicial de viaje y qué datos de dirección se conservan tras una reserva.
-- [ ] Verificar PostGIS en Supabase local y las condiciones/atribuciones vigentes de los proveedores elegidos.
+- [ ] Verificar PostGIS en PostgreSQL local y las condiciones/atribuciones vigentes de los proveedores elegidos.
 
 **Salida:** decisiones cerradas, contrato de ubicaciones y variables de configuración definidos.
 
@@ -244,6 +244,6 @@ Cuando BuqFit tenga más solicitudes que la cuota gratuita, las opciones serán 
 - [HeiGIT — límites vigentes de API alojada](https://giscience.github.io/openrouteservice/hosted-api-restrictions)
 - [HeiGIT — acceso server-side y cuotas](https://giscience.github.io/openrouteservice/frequently-asked-questions.html)
 - [openrouteservice — migración de `api.openrouteservice.org` a `api.heigit.org`](https://ask.openrouteservice.org/t/deprecating-api-openrouteservice-org-in-favour-of-api-heigit-org/7912)
-- [Supabase — PostGIS y esquema recomendado para la extensión](https://supabase.com/docs/guides/database/extensions/postgis)
+- [PostGIS — documentación oficial](https://postgis.net/documentation/)
 
 **Última revisión de referencias:** 1 de diciembre de 2026. Volver a comprobar cuotas, dominio, atribución, licencia y condiciones antes de desplegar una prueba pública.

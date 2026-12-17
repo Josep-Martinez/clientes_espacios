@@ -1,4 +1,4 @@
--- All marketplace data lives outside Supabase's exposed Data API schemas.
+-- Marketplace tables live in the private buqfit schema and are accessed by Fastify.
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
@@ -6,12 +6,6 @@ CREATE SCHEMA IF NOT EXISTS buqfit;
 REVOKE ALL ON SCHEMA buqfit FROM PUBLIC;
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-    REVOKE ALL ON SCHEMA buqfit FROM anon;
-  END IF;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-    REVOKE ALL ON SCHEMA buqfit FROM authenticated;
-  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'buqfit_runtime') THEN
     CREATE ROLE buqfit_runtime LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
   END IF;
@@ -356,7 +350,7 @@ CREATE TABLE buqfit.audit_events (
 );
 CREATE INDEX audit_events_entity_idx ON buqfit.audit_events(entity_kind, entity_id, created_at DESC);
 
-GRANT CONNECT ON DATABASE postgres TO buqfit_runtime;
+GRANT CONNECT ON DATABASE buqfit TO buqfit_runtime;
 GRANT USAGE ON SCHEMA buqfit TO buqfit_runtime;
 GRANT SELECT ON
   buqfit.actors, buqfit.actor_roles, buqfit.dev_sessions,

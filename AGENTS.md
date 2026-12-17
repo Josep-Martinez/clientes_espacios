@@ -35,7 +35,7 @@ This is a **production-ready AI coding plugin** providing 72 specialized agents,
 | go-build-resolver | Go build errors | Go build failures |
 | kotlin-reviewer | Kotlin code review | Kotlin/Android/KMP projects |
 | kotlin-build-resolver | Kotlin/Gradle build errors | Kotlin build failures |
-| database-reviewer | PostgreSQL/Supabase specialist | Schema design, query optimization |
+| database-reviewer | PostgreSQL specialist | Schema design, query optimization |
 | python-reviewer | Python code review | Python projects |
 | django-reviewer | Django code review | Django apps, DRF APIs, ORM, migrations |
 | django-build-resolver | Django build, migration, and setup errors | Django startup, dependency, migration, collectstatic failures |
@@ -171,7 +171,7 @@ Troubleshoot failures: check test isolation → verify mocks → fix implementat
    - Team/project knowledge (architecture decisions, API changes, runbooks) → the project's existing docs structure
    - If the current task already produces the relevant docs or code comments, do not duplicate the same information elsewhere
    - If there is no obvious project doc location, ask before creating a new top-level file
-5. **Commit** — Conventional commits format, comprehensive PR summaries
+5. **Git** — Follow the BuqFit branch and commit workflow below. Keep unrelated and pre-existing changes out of the task.
 
 ## Workflow Surface Policy
 
@@ -181,9 +181,58 @@ Troubleshoot failures: check test isolation → verify mocks → fix implementat
 
 ## Git Workflow
 
-**Commit format:** `<type>: <description>` — Types: feat, fix, refactor, docs, test, chore, perf, ci
+### Ramas permanentes
 
-**PR workflow:** Analyze full commit history → draft comprehensive summary → include test plan → push with `-u` flag.
+- `main` contiene la versión estable.
+- `staging` es la rama permanente de integración. Todo cambio llega primero a `staging`.
+- `staging` es un nombre de rama Git. Por sí sola no crea un entorno web ni una base de datos de pruebas.
+- No crear ramas para promocionar `staging` a `main`.
+
+### Ramas de trabajo
+
+Crea una rama temporal por tarea y parte siempre de la versión actualizada de `staging`. Usa minúsculas y guiones:
+
+| Prefijo | Uso | Ejemplo |
+| --- | --- | --- |
+| `feature/` | Funcionalidad nueva | `feature/12-login-google` |
+| `fix/` | Corrección de un defecto | `fix/27-error-formulario` |
+| `docs/` | Cambios solo de documentación | `docs/31-guia-instalacion` |
+| `chore/` | Configuración, mantenimiento o dependencias | `chore/8-config-ci` |
+
+Formato preferido: `tipo/<número-de-issue>-descripcion-corta`. Usa el número real del issue. No inventes un número si la tarea no tiene issue; en ese caso usa `tipo/descripcion-corta`.
+
+Antes de cambiar de rama, crear una rama o integrar cambios:
+
+1. Ejecuta `git status --short --branch` y revisa la rama actual y todos los cambios locales.
+2. No borres, restaures, sobrescribas, ocultes ni incluyas en un commit cambios preexistentes o ajenos a la tarea.
+3. Si el árbol de trabajo tiene cambios que no puedes separar con seguridad, conserva el estado y pide indicaciones antes de cambiar de rama.
+4. Si el cambio de rama es seguro según los pasos 1 a 3, cambia a `staging` con `git switch staging`. Cuando haya acceso al remoto, actualiza con `git pull --ff-only origin staging`; nunca integres actualizaciones mediante un pull con merge implícito.
+5. Crea la rama de trabajo desde `staging`, por ejemplo con `git switch staging` y `git switch -c feature/12-login-google`.
+
+No hagas commits directamente en `main` ni en `staging`. Mantén cada commit centrado en la tarea y usa el formato Conventional Commits `<tipo>: <descripción>` en español o inglés, de forma consistente con el cambio. Tipos habituales: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `perf` y `ci`. Revisa el diff y ejecuta las comprobaciones pertinentes antes del commit. No incluyas secretos, archivos locales ignorados, copias de seguridad ni cambios ajenos.
+
+### Integración y promoción
+
+Todos los pull requests deben comenzar como borrador. El workflow `Crear pull requests como borrador` convierte automáticamente a borrador cualquier PR recién abierto como listo. El workflow de calidad marca error en el evento de apertura si no era borrador. Cuando descripción y cambios estén preparados para revisión, márcalo como listo para que GitHub ejecute de nuevo las comprobaciones. La automatización de conversión no ejecuta código de la rama del PR.
+
+Para PR con base `staging`, se exige `quality`; no se requieren aprobaciones ni conversaciones resueltas. CodeRabbit puede revisar y comentar, pero no puede solicitar cambios ni aprobar, y su check no es obligatorio. Para PR con base `main`, se exigen `quality` y aprobación de otra persona que cumpla la regla del code owner administrador definido en `.github/CODEOWNERS`. Tampoco se exige resolver conversaciones. Como el administrador no puede aprobar su propio PR, otra persona con permiso de escritura debe abrir la promoción `staging` → `main`. En la primera promoción que incorpore `CODEOWNERS` a `main`, exige manualmente la aprobación del administrador, ya que GitHub necesita que el archivo exista en la rama base para aplicar esa regla.
+
+1. La rama de trabajo se propone mediante un pull request cuya base es `staging`.
+2. Tras revisión y comprobaciones satisfactorias, integra ese pull request en `staging` con **squash merge**. La rama de trabajo es temporal y se elimina después de confirmar que se integró correctamente.
+3. Cuando el conjunto integrado esté listo para ser estable, abre un pull request con base `main` y origen `staging`.
+4. Integra la promoción de `staging` a `main` con **merge commit**. Conserva ambas ramas permanentes. La promoción no requiere crear ni borrar una rama adicional.
+5. Puedes crear commits y hacer push normal (sin `--force`) de la rama de trabajo correspondiente cuando sea necesario para completar la tarea solicitada. Revisa antes el diff y las comprobaciones pertinentes. Nunca hagas push directo a `main` o `staging`. Abrir o combinar un pull request sigue requiriendo que el usuario lo solicite.
+
+GitHub usa `staging` como rama predeterminada. El workflow valida que los PR solo se dirijan a `staging` o `main`, que los PR de trabajo usen una rama `feature/`, `fix/`, `docs/` o `chore/` basada en la punta actual de `staging`, y que solo `staging` pueda ser origen de un PR hacia `main`. No intentes sortear estas comprobaciones ni integres cambios directos en las ramas permanentes.
+
+### Formato obligatorio de la descripción del pull request
+
+- Usa `.github/pull_request_template.md` y conserva las secciones `## Descripción` y `## Cómo se ha probado`. El check de GitHub Actions exige que ambas incluyan contenido visible. Los comentarios HTML y los títulos vacíos no cuentan.
+- Si falta contenido visible, `.github/workflows/pr-description-feedback.yml` publica o actualiza un comentario explicando qué sección falta cuando termina el workflow de validaciones. Lo elimina cuando la descripción ya cumple el requisito.
+- En `Descripción`, resume qué cambia, por qué se hace y el efecto relevante. Añade decisiones o riesgos si ayudan a entender el alcance.
+- En `Cómo se ha probado`, enumera los comandos realmente ejecutados y su resultado. Si no se ejecutaron pruebas o comprobaciones, dilo con claridad y explica qué queda pendiente.
+- No afirmes que una validación pasó si no se ejecutó. No presentes como pasado un check de GitHub Actions que todavía esté pendiente.
+- Cuando el usuario pida preparar una PR, entrega un título y el cuerpo completo listo para copiar con el formato de la plantilla. Indica `base` y `compare` cuando se conozcan. No abras ni publiques la PR sin la autorización prevista en esta sección.
 
 ## Architecture Patterns
 
@@ -283,16 +332,16 @@ ECC's canonical Codex section name is `[mcp_servers.context7]`. The launcher pac
 The sync script (`scripts/sync-ecc-to-codex.sh`) uses a Node-based TOML parser to safely merge ECC MCP servers into `~/.codex/config.toml`:
 
 - **Add-only by default** — missing ECC servers are appended; existing servers are never modified or removed.
-- **7 managed servers** — Supabase, Playwright, Context7, Exa, GitHub, Memory, Sequential Thinking.
+- **6 managed servers** — Playwright, Context7, Exa, GitHub, Memory, Sequential Thinking.
 - **Canonical naming** — ECC manages Context7 as `[mcp_servers.context7]`; legacy `[mcp_servers.context7-mcp]` entries are treated as aliases during updates.
 - **Package-manager aware** — uses the project's configured package manager (npm/pnpm/yarn/bun) instead of hardcoding `pnpm`.
 - **Drift warnings** — if an existing server's config differs from the ECC recommendation, the script logs a warning.
-- **`--update-mcp`** — explicitly replaces all ECC-managed servers with the latest recommended config (safely removes subtables like `[mcp_servers.supabase.env]`).
+- **`--update-mcp`** — explicitly replaces all ECC-managed servers with the latest recommended config (safely removes obsolete managed-server subtables).
 - **User config is always preserved** — custom servers, args, env vars, and credentials outside ECC-managed sections are never touched.
 
 ## External Action Boundaries
 
-Treat networked tools as read-only by default. Search, inspect, and draft freely within the user's requested scope, but require explicit user approval before posting, publishing, pushing, merging, opening paid jobs, dispatching remote agents, changing third-party resources, or modifying credentials.
+Treat networked tools as read-only by default. For repository work requested by the user, normal `git fetch`, `git pull --ff-only`, and non-force pushes to the matching work branch are allowed after checking the working tree and branch. Never push directly to `main` or `staging`. Require explicit user approval before posting or publishing other content, opening or merging pull requests unless requested, opening paid jobs, dispatching remote agents, changing third-party resources, or modifying credentials.
 
 When approval is ambiguous, produce a local plan or draft artifact instead of taking the external action. Preserve user config and private state unless the user specifically asks for a scoped change.
 
@@ -353,6 +402,6 @@ Este proyecto implementa la plataforma integral de conexión y reserva para bien
 - **Pagos & Comisiones:** `$connect-recommend`, `$stripe-best-practices`, `$stripe-webhooks`
 - **Autenticación & Roles:** `$better-auth-best-practices`, `$better-auth-security-best-practices`, `$organization-best-practices`
 - **Motor de Reservas & Disponibilidad:** `$marketplace-booking-engine`
-- **Base de Datos & Concurrencia:** `$supabase-postgres-best-practices`, `$postgres-patterns`, `$database-migrations`
+- **Base de Datos & Concurrencia:** `$postgres-patterns`, `$postgres-patterns`, `$database-migrations`
 - **Notificaciones Transaccionales:** `$resend`, `$react-email`
 - **Frontend & Diseño:** `$impeccable`, `$taste-skill`, `$ui-ux-pro-max`, `$design-system`, `$react-patterns`
