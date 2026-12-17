@@ -137,6 +137,23 @@ describe("BuqFit local date and time invariants", () => {
     assert.equal(environment.DATABASE_URL, productionDatabaseUrl);
   });
 
+  it("strips unquoted inline comments and preserves hashes inside quoted values", () => {
+    const environment = { API_PORT: "4010" };
+
+    applyLocalEnvironment(
+      [
+        "API_HOST=localhost # local address",
+        'APP_ORIGINS="http://127.0.0.1:5173/#keep" # local origin',
+        "API_PORT=3001 # default port",
+      ].join("\n"),
+      environment,
+    );
+
+    assert.equal(environment.API_HOST, "localhost");
+    assert.equal(environment.APP_ORIGINS, "http://127.0.0.1:5173/#keep");
+    assert.equal(environment.API_PORT, "4010");
+  });
+
   it("rejects calendar dates that PostgreSQL would otherwise reject later", () => {
     assert.equal(isDateKey("2026-02-28"), true);
     assert.equal(isDateKey("2026-02-30"), false);
