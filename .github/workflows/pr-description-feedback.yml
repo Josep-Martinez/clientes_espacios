@@ -11,7 +11,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: pr-description-feedback-${{ github.event.workflow_run.pull_requests[0].number }}
+  group: pr-description-feedback-${{ github.event.workflow_run.pull_requests[0].number || format('{0}-{1}', github.event.workflow_run.head_repository.id, github.event.workflow_run.head_sha) }}
   cancel-in-progress: true
 
 jobs:
@@ -27,9 +27,33 @@ jobs:
           script: |
             const marker = "<!-- buqfit-pr-description-feedback -->";
             const workflowRun = context.payload.workflow_run;
-            const linkedPullRequest = (workflowRun.pull_requests ?? []).find((pullRequest) =>
-              pullRequest.base.repo.id === context.payload.repository.id,
+            let linkedPullRequest = (workflowRun.pull_requests ?? []).find((pullRequest) =>
+              pullRequest.base?.repo?.id === context.payload.repository.id,
             );
+
+            if (!linkedPullRequest && workflowRun.head_sha) {
+              const headRepository = workflowRun.head_repository;
+              const headOwner = headRepository?.owner?.login;
+              const pullRequests = await github.paginate(
+                github.rest.pulls.list,
+                {
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  state: "open",
+                  ...(headOwner && workflowRun.head_branch
+                    ? { head: `${headOwner}:${workflowRun.head_branch}` }
+                    : {}),
+                  per_page: 100,
+                },
+              );
+              linkedPullRequest = pullRequests.find(
+                (pullRequest) =>
+                  pullRequest.head.sha === workflowRun.head_sha &&
+                  (!headRepository?.id ||
+                    pullRequest.head.repo?.id === headRepository.id) &&
+                  pullRequest.base?.repo?.id === context.payload.repository.id,
+              );
+            }
 
             if (!linkedPullRequest) {
               core.info("No hay una pull request del repositorio asociada a esta ejecución.");
